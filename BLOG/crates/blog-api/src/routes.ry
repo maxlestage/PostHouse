@@ -191,6 +191,20 @@ fn depublier_article(depots req)
   json(retire)
 end
 
+fn soumettre_article(depots req)
+  moi = utilisateur(req)?
+  id = ids.article_id(req.params.id)?
+  soumis = articles.soumettre(depots moi id)?
+  json(soumis)
+end
+
+fn renvoyer_article(depots req)
+  moi = utilisateur(req)?
+  id = ids.article_id(req.params.id)?
+  renvoye = articles.renvoyer(depots moi id)?
+  json(renvoye)
+end
+
 fn programmer_article(depots req)
   moi = utilisateur(req)?
   id = ids.article_id(req.params.id)?
@@ -247,6 +261,8 @@ fn api(depots) = app("API BLOG")
   |> on_delete("/articles/:id" fn(req) = supprimer_article(depots req))
   |> on_post("/articles/:id/publish" fn(req) = publier_article(depots req))
   |> on_post("/articles/:id/unpublish" fn(req) = depublier_article(depots req))
+  |> on_post("/articles/:id/submit" fn(req) = soumettre_article(depots req))
+  |> on_post("/articles/:id/return" fn(req) = renvoyer_article(depots req))
   |> on_post("/articles/:id/schedule" fn(req) = programmer_article(depots req))
   |> on_get("/articles/:id/versions" fn(req) = lister_versions(depots req))
   |> on_get("/articles/:id/compare" fn(req) = comparer_versions(depots req))

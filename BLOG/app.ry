@@ -27,6 +27,8 @@ use "crates/blog-api/src/transferts.ry" as transferts
 use "crates/blog-audit/adapters/nuage/journal.ry" as journal_nuage
 use "crates/blog-audit/application/services/journal.ry" as journal
 use "crates/blog-api/src/administration.ry" as administration
+use "crates/blog-publishing/adapters/nuage/reglages.ry" as reglages_nuage
+use "crates/blog-api/src/publication.ry" as publication
 use "interfaces/public/pages.ry" as pages
 use "interfaces/public/recherche.ry" as page_recherche
 use "interfaces/public/commentaires.ry" as avis
@@ -50,6 +52,7 @@ depots = {
   stockage: disque.depot
   themes: themes_nuage.depot
   visites: visites_nuage.depot
+  reglages: reglages_nuage.depot
   journal: journal_nuage.depot
   systeme: {
     compter_contenus: fn() = {
@@ -97,8 +100,10 @@ app("BLOG")
     themes_nuage.blog_themes
     visites_nuage.analytics_events
     journal_nuage.audit_logs
+    journal_nuage.security_logs
+    reglages_nuage.blog_settings
   ])
-  |> mount("/api/v1" administration.ajouter(transferts.ajouter(themes.ajouter(medias.ajouter(redirections.ajouter(communaute.ajouter(routes.api(depots) depots) depots) depots) depots) depots) depots))
+  |> mount("/api/v1" publication.ajouter(administration.ajouter(transferts.ajouter(themes.ajouter(medias.ajouter(redirections.ajouter(communaute.ajouter(routes.api(depots) depots) depots) depots) depots) depots) depots) depots))
   |> on_ws("/ws/v1/notifications" canal.suivre {max_message: 1024})
   |> on_get("/" fn(req) = pages.accueil(depots req))
   |> on_get("/blog/:blog" fn(req) = pages.blog(depots req))

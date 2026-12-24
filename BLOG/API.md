@@ -43,6 +43,8 @@ Rôles : `admin`, `editor`, `author`, `reader`. Le rôle `owner` ne se donne pas
 | DELETE | `/articles/{id}` | |
 | POST | `/articles/{id}/publish` | |
 | POST | `/articles/{id}/unpublish` | |
+| POST | `/articles/{id}/submit` | envoie un brouillon en relecture (`review`) et prévient les éditeurs |
+| POST | `/articles/{id}/return` | remet en brouillon un article en relecture |
 | POST | `/articles/{id}/schedule` | `publish_at`, avec son fuseau |
 | GET | `/articles/{id}/versions` | |
 | POST | `/articles/{id}/restore` | `version` |
@@ -111,6 +113,7 @@ Pour les administrateurs de l'installation seulement.
 | GET | `/admin/dashboard` | nombre de comptes, blogs, articles, commentaires |
 | GET | `/admin/statistics` | nombre de visites, réactions, signalements |
 | GET | `/admin/system/health` | le serveur et la base répondent ; `GET /health`, hors de l'API, donne le type de base |
+| GET | `/admin/security` | les 100 derniers accès refusés (`401`, `403`) |
 | GET | `/admin/audit` | les 100 dernières écritures : compte, méthode, chemin, statut |
 
 ## Notifications en direct
@@ -143,6 +146,19 @@ En plus des blocs d'un article, le document d'une page accepte trois sections. C
 | `hero` | `content` (titre), `text` |
 | `testimonial` | `content`, `author` |
 | `recent_articles` | `content` (titre) |
+
+## Conditions de publication
+
+`GET` et `PATCH /blogs/{id}/publication-rules` lisent et remplacent `rules`, la liste de ce qu'un article doit remplir pour être publié ou programmé. Elle est vide par défaut.
+
+| Règle | Exige |
+|---|---|
+| `content` | au moins un bloc rempli |
+| `image_alt` | un texte alternatif pour chaque image |
+| `category` | au moins une catégorie |
+| `review` | un passage en relecture |
+
+Sinon, la réponse est `422 PUBLICATION_RULES`.
 
 ## Comparer deux versions
 

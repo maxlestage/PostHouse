@@ -25,6 +25,16 @@ test "du studio à l'éditeur"
   assert_eq(client.get("/static/editeur.js").status 200)
 end
 
+test "l'éditeur propose la relecture, puis le retour en brouillon"
+  cree = article_de_ada()
+  id = replace(cree.editeur "/studio/articles/" "")
+  assert(client.get(cree.editeur).body.contains("Envoyer en relecture") "un brouillon se soumet")
+  assert_eq(client.post("/api/v1/articles/{id}/submit").status 200)
+  ecran = client.get(cree.editeur).body
+  assert(ecran.contains("Remettre en brouillon") "un article soumis se reprend")
+  assert(not ecran.contains("Envoyer en relecture") "il ne se soumet pas deux fois")
+end
+
 test "l'aperçu montre le brouillon, HTML échappé"
   cree = article_de_ada()
   id = replace(cree.editeur "/studio/articles/" "")

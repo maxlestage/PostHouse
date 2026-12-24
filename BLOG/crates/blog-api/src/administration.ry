@@ -22,6 +22,11 @@ fn traces(depots req)
   json({items: depots.journal.traces_recentes()})
 end
 
+fn alertes(depots req)
+  administrateur(req)?
+  json({items: depots.journal.alertes_recentes()})
+end
+
 ## Compter les comptes interroge la base : si elle ne répond pas, la route échoue.
 fn sante(depots req)
   administrateur(req)?
@@ -34,3 +39,4 @@ fn ajouter(application depots) = application
   |> on_get("/admin/dashboard" fn(req) = tableau(depots req))
   |> on_get("/admin/statistics" fn(req) = activite(depots req))
   |> on_get("/admin/audit" fn(req) = traces(depots req))
+  |> on_get("/admin/security" fn(req) = alertes(depots req))

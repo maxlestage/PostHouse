@@ -3,7 +3,7 @@
 fn chef() = client.login({email: "chef@example.com" admin: true})
 
 test "l'administration est fermée aux autres"
-  for route in ["dashboard" "statistics" "audit" "system/health"] do
+  for route in ["dashboard" "statistics" "audit" "security" "system/health"] do
     client.logout()
     assert_eq(client.get("/api/v1/admin/{route}").status 401)
     client.login("ada@example.com")
@@ -32,6 +32,19 @@ test "l'API est décrite en OpenAPI"
   description = client.get("/api/openapi.json")
   assert_eq(description.status 200)
   assert(description.body.contains("/api/v1/blogs") "les routes de l'API")
+end
+
+test "un accès refusé va au journal de sécurité, pas à l'audit"
+  assert_eq(client.get("/api/v1/blogs").status 401)
+  ada = client.login("ada@example.com")
+  assert_eq(client.get("/api/v1/admin/dashboard").status 403)
+  assert_eq(client.get("/api/v1/blogs").status 200)
+  chef()
+  alertes = client.get("/api/v1/admin/security").json.items
+  assert_eq(len(alertes) 2)
+  assert(any(alertes fn(a) = a.status == 401 and a.path == "/api/v1/blogs") "le visiteur")
+  assert(any(alertes fn(a) = a.status == 403 and a.actor_id == ada.id) "le compte sans droit")
+  assert_eq(len(client.get("/api/v1/admin/audit").json.items) 0)
 end
 
 test "une écriture est journalisée sans son contenu"

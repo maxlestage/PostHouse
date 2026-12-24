@@ -12,6 +12,7 @@ fi
 racine="${BLOG_HOME:-$ici}"
 sauvegardes="${BLOG_BACKUPS:-$racine/backups}"
 precedente="${BLOG_PREVIOUS:-/var/lib/blog/version-precedente.tar.gz}"
+outils="${BLOG_TOOLS:-/var/lib/blog/outils}"
 port="${PORT:-3000}"
 relancer=non
 temp=""
@@ -108,6 +109,10 @@ retour() {
   [ -f "$precedente" ] || echouer "aucune version précédente"
   arreter
   tar -xzf "$precedente" -C "$racine"
+  # Le code d'avant retrouve le Rythme et le Facile avec lesquels il tournait.
+  if [ -L "$outils/precedent" ]; then
+    ln -sfn "$(readlink "$outils/precedent")" "$outils/actuel"
+  fi
   dire "version précédente rétablie ; les données n'ont pas changé"
 }
 
@@ -116,7 +121,7 @@ case "${1:-} ${2:-}" in
   "status "*) attendre; repond; echo ;;
   "logs "*) journalctl -u blog --no-pager -n 200 ;;
   "version "*) cat "$racine/VERSION" ;;
-  "diagnostics "*) cat "$racine/VERSION"; facile version || true; df -h "$racine"; repond || echouer "le serveur ne répond pas" ;;
+  "diagnostics "*) cat "$racine/VERSION"; (cd / && runuser -u blog -- "$outils/actuel/.local/bin/facile" version); df -h "$racine"; repond || echouer "le serveur ne répond pas" ;;
   "backup create") creer ;;
   "backup list") lister ;;
   "backup verify") ouvrir "${3:-}"; dire "sauvegarde valide" ;;

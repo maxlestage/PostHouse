@@ -1,0 +1,35 @@
+# Les recommandations sous un article.
+
+fn publier_dans(blog classe titre)
+  billet = client.post("/api/v1/blogs/{blog.id}/articles" {json: {title: titre}}).json
+  assert_eq(client.patch("/api/v1/articles/{billet.id}/categories" {json: {ids: [classe.id]}}).status 200)
+  assert_eq(client.post("/api/v1/articles/{billet.id}/publish").status 200)
+  billet
+end
+
+test "un article propose ses voisins publics, et eux seuls"
+  client.login("ada@example.com")
+  blog = client.post("/api/v1/blogs" {json: {name: "Journal" slug: "journal"}}).json
+  voyage = client.post("/api/v1/blogs/{blog.id}/categories" {json: {name: "Voyage"}}).json
+  cuisine = client.post("/api/v1/blogs/{blog.id}/categories" {json: {name: "Cuisine"}}).json
+  publier_dans(blog voyage "Lisbonne")
+  publier_dans(blog voyage "Porto")
+  publier_dans(blog cuisine "Tarte")
+  cache = publier_dans(blog voyage "Madrid")
+  assert_eq(client.post("/api/v1/articles/{cache.id}/unpublish").status 200)
+  vue = client.get("/blog/journal/lisbonne").body
+  assert(vue.contains("À lire aussi") "la section")
+  assert(vue.contains("/blog/journal/porto") "le voisin")
+  assert(not vue.contains("/blog/journal/tarte") "une autre catégorie")
+  assert(not vue.contains("/blog/journal/madrid") "un brouillon reste caché")
+end
+
+test "sans voisin, la section n'apparaît pas"
+  client.login("ada@example.com")
+  blog = client.post("/api/v1/blogs" {json: {name: "Journal" slug: "journal"}}).json
+  voyage = client.post("/api/v1/blogs/{blog.id}/categories" {json: {name: "Voyage"}}).json
+  publier_dans(blog voyage "Lisbonne")
+  vue = client.get("/blog/journal/lisbonne")
+  assert_eq(vue.status 200)
+  assert(not vue.body.contains("À lire aussi") "aucune section vide")
+end

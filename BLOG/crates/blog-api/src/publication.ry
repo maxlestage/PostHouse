@@ -1,0 +1,25 @@
+# Les routes des conditions de publication d'un blog.
+
+use "routes.ry" as base
+use "../../blog-identifiers/src/lib.ry" as ids
+use "../../blog-publishing/application/services/conditions.ry" as conditions
+
+fn lire(depots req)
+  moi = base.utilisateur(req)?
+  id = ids.blog_id(req.params.id)?
+  regles = conditions.consulter(depots moi id)?
+  json({rules: regles})
+end
+
+fn ecrire(depots req)
+  moi = base.utilisateur(req)?
+  id = ids.blog_id(req.params.id)?
+  donnees = base.corps(req ["rules"])?
+  voulues = base.de_sorte(donnees "rules" "List")?
+  regles = conditions.choisir(depots moi id voulues)?
+  json({rules: regles})
+end
+
+fn ajouter(application depots) = application
+  |> on_get("/blogs/:id/publication-rules" fn(req) = lire(depots req))
+  |> on_patch("/blogs/:id/publication-rules" fn(req) = ecrire(depots req))

@@ -35,4 +35,6 @@ La restauration contrôle l'archive avant de toucher aux données. Celles qu'ell
 
 Lancez `scripts/install.sh` depuis les sources de la nouvelle version : les données, les clés et les réglages restent. Sauvegardez avant.
 
-`sudo blog rollback` rétablit le code précédent, sans toucher aux données. Si la nouvelle version avait changé les tables, restaurez aussi la sauvegarde faite avant la mise à jour.
+Le script installe aussi les dernières versions publiées de Rythme et de Facile. Relancez-le pour les mettre à jour, même si BLOG n'a pas changé. `sudo blog diagnostics` affiche les versions en service.
+
+`sudo blog rollback` rétablit le code précédent, avec son Rythme et son Facile, sans toucher aux données. Si la nouvelle version avait changé les tables, restaurez aussi la sauvegarde faite avant la mise à jour.

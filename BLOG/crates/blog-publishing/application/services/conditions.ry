@@ -1,0 +1,16 @@
+# Lire et choisir les conditions de publication d'un blog.
+
+use "../../../blog-tenancy/application/services/blogs.ry" as blogs
+use "../../domain/rules/conditions.ry" as conditions
+
+fn consulter(depots compte blog_id)
+  blogs.exiger(depots.blogs compte blog_id "article.create")?
+  Ok(depots.reglages.regles_publication(blog_id.valeur))
+end
+
+fn choisir(depots compte blog_id regles)
+  blogs.exiger(depots.blogs compte blog_id "blog.update")?
+  if not all(regles fn(r) = contains(conditions.connues r)) then return Err({status: 422 error: "INVALID_PARAMETER"})
+  depots.reglages.poser_regles(blog_id.valeur regles)?
+  Ok(regles)
+end

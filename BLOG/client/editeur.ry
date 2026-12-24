@@ -1,7 +1,7 @@
 # L'éditeur d'articles : un îlot. Il parle à l'API, qui vérifie les droits,
 # la révision et le document. Un composant tient en un seul fichier.
 
-type Message = Titre(texte) | Contenu(id texte) | Sorte(id sorte) | Niveau(id texte) | Media(id media) | Alt(id texte) | Ajouter(sorte) | Retirer(id) | Placer(id rang) | Tirer(id) | Deposer(id) | Annuler | Retablir | Tic(serie) | Envoyer | Enregistre(resultat) | Recupere(garde) | Reprendre | Recharger | Publier | Publie(resultat)
+type Message = Titre(texte) | Contenu(id texte) | Sorte(id sorte) | Niveau(id texte) | Media(id media) | Alt(id texte) | Ajouter(sorte) | Retirer(id) | Placer(id rang) | Tirer(id) | Deposer(id) | Annuler | Retablir | Tic(serie) | Envoyer | Enregistre(resultat) | Recupere(garde) | Reprendre | Recharger | Publier | Soumettre | Renvoyer | Publie(resultat)
 
 sortes = [["paragraph" "Paragraphe"] ["heading" "Titre"] ["markdown" "Markdown"] ["quote" "Citation"] ["code" "Code"] ["image" "Image"]]
 
@@ -138,6 +138,12 @@ fn deposer(etat id) = match position(etat.blocs id)
   None -> etat
 end
 
+fn annonce(statut) = match statut
+  "published" -> "Article publié."
+  "review" -> "Article envoyé en relecture."
+  _ -> "Article de nouveau en brouillon."
+end
+
 fn update(etat message) = match message
   Titre(texte) -> change(etat texte etat.blocs [])
   Contenu(id texte) -> change(etat etat.titre remplacer(etat.blocs id fn(b) = {..b content: texte}) [])
@@ -161,7 +167,9 @@ fn update(etat message) = match message
   Reprendre -> reprendre(etat)
   Recharger -> with_effects(etat [navigate("/studio/articles/{etat.id}")])
   Publier -> with_effects(etat [send_json(:post "/api/v1/articles/{etat.id}/publish" {} Publie)])
-  Publie(Ok(recu)) -> {..etat statut: recu.status revision: recu.revision message: "Article publié."}
+  Soumettre -> with_effects(etat [send_json(:post "/api/v1/articles/{etat.id}/submit" {} Publie)])
+  Renvoyer -> with_effects(etat [send_json(:post "/api/v1/articles/{etat.id}/return" {} Publie)])
+  Publie(Ok(recu)) -> {..etat statut: recu.status revision: recu.revision message: annonce(recu.status)}
   Publie(Err(e)) -> {..etat message: message_de(e)}
 end
 
@@ -224,6 +232,8 @@ fn view(etat) = section({class: "editeur"} [
     button({type: "button" class: "ghost" disabled: is_empty(etat.futur) on_click: Retablir} "Rétablir")
     a({class: "button ghost" href: "/studio/articles/{etat.id}/preview" target: "_blank" rel: "noopener"} "Aperçu")
     button({type: "button" disabled: etat.sauvegarde != "enregistre" on_click: Publier} "Publier")
+    if etat.statut == "draft" then button({type: "button" class: "ghost" disabled: etat.sauvegarde != "enregistre" on_click: Soumettre} "Envoyer en relecture") else ()
+    if etat.statut == "review" then button({type: "button" class: "ghost" on_click: Renvoyer} "Remettre en brouillon") else ()
     span({class: "muted"} "État : {etat.statut}")
   ])
   label([
