@@ -1,0 +1,24 @@
+# Des identifiants typés : un BlogId n'est pas un ArticleId.
+
+type Identifiant = BlogId(valeur) | ArticleId(valeur)
+
+fn uuid?(texte) = matches(texte "[0-9a-f]\{8}-[0-9a-f]\{4}-[0-9a-f]\{4}-[0-9a-f]\{4}-[0-9a-f]\{12}")
+
+fn blog_id(texte) = if uuid?(lower(texte))
+  then Ok(BlogId(lower(texte)))
+  else Err({status: 404 error: "BLOG_NOT_FOUND"})
+
+fn article_id(texte) = if uuid?(lower(texte))
+  then Ok(ArticleId(lower(texte)))
+  else Err({status: 404 error: "ARTICLE_NOT_FOUND"})
+
+test "seul un UUID est un identifiant"
+  assert(is_ok(blog_id(uuid())) "un UUID est accepté")
+  assert(is_err(blog_id("42")) "un nombre est refusé")
+  assert(is_err(article_id("")) "un texte vide est refusé")
+end
+
+test "les identifiants de sortes différentes ne sont pas égaux"
+  id = uuid()
+  assert(blog_id(id) != article_id(id) "BlogId et ArticleId sont distincts")
+end

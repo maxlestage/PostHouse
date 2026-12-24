@@ -1,0 +1,32 @@
+# Les rôles d'un blog, et les règles qui dépendent de la ressource.
+
+fn du_role(role) = match role
+  "owner" | "admin" -> ["blog.read" "blog.update" "article.create" "article.update" "article.publish" "article.delete" "media.manage" "users.manage"]
+  "editor" -> ["blog.read" "article.create" "article.update" "article.publish" "article.delete" "media.manage"]
+  "author" -> ["blog.read" "article.create" "article.update" "article.delete"]
+  "reader" -> ["blog.read"]
+  _ -> []
+end
+
+fn autorise?(role permission) = contains(du_role(role) permission)
+
+## Un auteur ne change que ses propres articles, tant qu'ils sont des brouillons.
+fn peut_modifier?(role permission utilisateur_id billet)
+  if not autorise?(role permission) then return false
+  if role != "author" then return true
+  billet.author_id == utilisateur_id and billet.status == "draft"
+end
+
+test "chaque rôle a ses permissions"
+  assert(autorise?("owner" "users.manage") "le propriétaire gère les membres")
+  assert(not autorise?("editor" "users.manage") "pas l'éditeur")
+  assert(not autorise?("author" "article.publish") "l'auteur ne publie pas")
+  assert(not autorise?("inconnu" "blog.read") "un rôle inconnu n'a rien")
+end
+
+test "un auteur ne touche qu'à ses brouillons"
+  brouillon = {author_id: 1 status: "draft"}
+  assert(peut_modifier?("author" "article.update" 1 brouillon) "le sien")
+  assert(not peut_modifier?("author" "article.update" 2 brouillon) "celui d'un autre")
+  assert(not peut_modifier?("author" "article.update" 1 {..brouillon status: "published"}) "déjà publié")
+end

@@ -1,0 +1,52 @@
+# Le site public, rendu par le serveur, lisible sans JavaScript.
+
+use "../../crates/blog-content/application/services/articles.ry" as contenu
+use "../../crates/blog-content/domain/rules/document.ry" as documents
+
+fn cadre(reglages corps) = page({..reglages lang: "fr" theme: true} [
+  header(nav({"aria-label": "Navigation principale"} a({href: "/"} "BLOG")))
+  main(corps)
+])
+
+fn liste_ou(elements vide) = if is_empty(elements) then p(vide) else ul(elements)
+
+fn accueil(depots req)
+  liens = depots.blogs.publics().map(fn(b) = li(a({href: "/blog/{b.slug}"} b.name)))
+  cadre({title: "BLOG" description: "Create. Publish. Own."} [
+    h1("BLOG")
+    p("Create. Publish. Own.")
+    liste_ou(liens "Aucun blog pour le moment.")
+  ])
+end
+
+fn blog(depots req)
+  trouve = ok_or(depots.blogs.trouver_slug(req.params.blog) :not_found)?
+  billets = depots.articles.lister_publics(trouve.id contenu.maintenant())
+  liens = billets.map(fn(b) = li(a({href: "/blog/{trouve.slug}/{b.slug}"} b.title)))
+  cadre({title: trouve.name description: trouve.description url: "/blog/{trouve.slug}"} [
+    h1(trouve.name)
+    p(trouve.description)
+    liste_ou(liens "Aucun article publié.")
+  ])
+end
+
+fn billet(depots req)
+  trouve = ok_or(depots.blogs.trouver_slug(req.params.blog) :not_found)?
+  publie = ok_or(depots.articles.trouver_public(trouve.id req.params.article contenu.maintenant()) :not_found)?
+  document = unwrap_or(depots.articles.contenu(publie.id) documents.vide())
+  adresse = "/blog/{trouve.slug}/{publie.slug}"
+  cadre({
+    title: publie.title
+    url: adresse
+    type: "article"
+    json_ld: {"@context": "https://schema.org" "@type": "BlogPosting" headline: publie.title datePublished: publie.publish_at}
+  } [
+    article([h1(publie.title) documents.vue(document)])
+    p(a({href: "/blog/{trouve.slug}"} "Tous les articles de {trouve.name}"))
+  ])
+end
+
+fn erreur(statut)
+  titre = if statut == 404 then "Page introuvable" else "Une erreur est survenue"
+  cadre({title: titre status: statut noindex: true} [h1(titre) p(a({href: "/"} "Retour à l'accueil"))])
+end

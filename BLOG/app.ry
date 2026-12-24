@@ -1,0 +1,33 @@
+# BLOG : Create. Publish. Own.
+# Ce fichier assemble les modules : lui seul connaît leurs adaptateurs.
+
+use "crates/blog-errors/src/lib.ry" as erreurs
+use "crates/blog-tenancy/adapters/nuage/blogs.ry" as blogs_nuage
+use "crates/blog-content/adapters/nuage/articles.ry" as articles_nuage
+use "crates/blog-api/src/routes.ry" as routes
+use "interfaces/public/pages.ry" as pages
+
+depots = {blogs: blogs_nuage.depot articles: articles_nuage.depot}
+
+fn en_cas_d_erreur(req statut message) = if starts_with(req.path "/api/")
+  then erreurs.reponse(statut message)
+  else pages.erreur(statut)
+
+app("BLOG")
+  |> settings({lang: "fr" session: {store: :kv ttl: 1209600}})
+  |> nuage("data")
+  |> auth.accounts({name: "BLOG"})
+  |> models([
+    blogs_nuage.blogs
+    blogs_nuage.blog_members
+    articles_nuage.articles
+    articles_nuage.article_contents
+    articles_nuage.article_versions
+  ])
+  |> mount("/api/v1" routes.api(depots))
+  |> on_get("/" fn(req) = pages.accueil(depots req))
+  |> on_get("/blog/:blog" fn(req) = pages.blog(depots req))
+  |> on_get("/blog/:blog/:article" fn(req) = pages.billet(depots req))
+  |> health()
+  |> on_error(en_cas_d_erreur)
+  |> middleware(mw.shield())

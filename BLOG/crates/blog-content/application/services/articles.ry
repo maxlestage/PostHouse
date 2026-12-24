@@ -1,0 +1,115 @@
+# Les cas d'utilisation des articles. `depots` porte `blogs` et `articles` :
+# ce module n'importe ni la base, ni le module des blogs.
+
+use "../../../blog-permissions/domain/rules/roles.ry" as roles
+use "../../domain/rules/document.ry" as documents
+use "../../domain/rules/slug.ry" as slugs
+
+fn introuvable() = Err({status: 404 error: "ARTICLE_NOT_FOUND"})
+
+fn en_utc(date) = {..add_seconds(date 0 - date.offset * 60) offset: 0}
+
+fn maintenant() = format_date(en_utc(now()))
+
+## Une date de publication doit dire son fuseau (`Z` ou `+01:00`).
+fn date_utc(texte)
+  refus = {status: 422 error: "INVALID_PARAMETER"}
+  if type_of(texte) != "Text" then return Err(refus)
+  date = map_err(parse_date(texte) fn(_) = refus)?
+  if get(date "offset") == None then return Err(refus)
+  Ok(format_date(en_utc(date)))
+end
+
+fn role_sur(depots utilisateur_id blog_id permission) = match depots.blogs.role(blog_id utilisateur_id)
+  None -> Err({status: 404 error: "BLOG_NOT_FOUND"})
+  Some(role) -> if roles.autorise?(role permission) then Ok(role) else Err({status: 403 error: "FORBIDDEN"})
+end
+
+## L'article, si l'utilisateur est membre de son blog et a ce droit sur lui.
+## Hors de son blog, l'article n'existe pas.
+fn acces(depots utilisateur_id article_id permission)
+  billet = ok_or(depots.articles.trouver(article_id.valeur) {status: 404 error: "ARTICLE_NOT_FOUND"})?
+  match depots.blogs.role(billet.blog_id utilisateur_id)
+    None -> introuvable()
+    Some(role) -> if roles.peut_modifier?(role permission utilisateur_id billet) then Ok(billet) else Err({status: 403 error: "FORBIDDEN"})
+  end
+end
+
+fn complet(depots billet) = {..billet document: unwrap_or(depots.articles.contenu(billet.id) documents.vide())}
+
+fn lister(depots utilisateur_id blog_id curseur taille)
+  role_sur(depots utilisateur_id blog_id.valeur "article.create")?
+  Ok(depots.articles.lister(blog_id.valeur curseur taille))
+end
+
+fn creer(depots utilisateur_id blog_id donnees)
+  role_sur(depots utilisateur_id blog_id.valeur "article.create")?
+  document = documents.valider(donnees.document)?
+  billet = depots.articles.creer({
+    blog_id: blog_id.valeur
+    author_id: utilisateur_id
+    title: donnees.title
+    slug: slugs.depuis(donnees.slug)
+  } document)?
+  Ok(complet(depots billet))
+end
+
+fn consulter(depots utilisateur_id article_id)
+  billet = ok_or(depots.articles.trouver(article_id.valeur) {status: 404 error: "ARTICLE_NOT_FOUND"})?
+  match depots.blogs.role(billet.blog_id utilisateur_id)
+    None -> introuvable()
+    Some(role) -> if roles.autorise?(role "article.create") then Ok(complet(depots billet)) else introuvable()
+  end
+end
+
+fn modifier(depots utilisateur_id article_id revision changements)
+  billet = acces(depots utilisateur_id article_id "article.update")?
+  ancien = complet(depots billet)
+  document = documents.valider(unwrap_or(get(changements "document") ancien.document))?
+  champs = {
+    title: unwrap_or(get(changements "title") billet.title)
+    slug: slugs.depuis(unwrap_or(get(changements "slug") billet.slug))
+  }
+  modifie = depots.articles.modifier(billet.id revision champs document utilisateur_id)?
+  Ok(complet(depots modifie))
+end
+
+fn supprimer(depots utilisateur_id article_id)
+  billet = acces(depots utilisateur_id article_id "article.delete")?
+  depots.articles.supprimer(billet.id maintenant())
+end
+
+fn publier(depots utilisateur_id article_id)
+  billet = acces(depots utilisateur_id article_id "article.publish")?
+  depots.articles.changer_etat(billet.id "published" maintenant())
+end
+
+fn depublier(depots utilisateur_id article_id)
+  billet = acces(depots utilisateur_id article_id "article.publish")?
+  depots.articles.changer_etat(billet.id "draft" None)
+end
+
+fn programmer(depots utilisateur_id article_id texte)
+  billet = acces(depots utilisateur_id article_id "article.publish")?
+  date = date_utc(texte)?
+  depots.articles.changer_etat(billet.id "scheduled" date)
+end
+
+fn versions(depots utilisateur_id article_id)
+  billet = acces(depots utilisateur_id article_id "article.update")?
+  Ok(depots.articles.versions(billet.id))
+end
+
+## Restaurer écrit une nouvelle version : l'historique n'est jamais réécrit.
+fn restaurer(depots utilisateur_id article_id numero)
+  billet = acces(depots utilisateur_id article_id "article.update")?
+  ancienne = ok_or(depots.articles.version(billet.id numero) {status: 404 error: "VERSION_NOT_FOUND"})?
+  modifie = depots.articles.modifier(billet.id billet.revision {title: ancienne.snapshot.title} ancienne.snapshot.document utilisateur_id)?
+  Ok(complet(depots modifie))
+end
+
+test "une date sans fuseau est refusée, une autre passe en UTC"
+  assert(is_err(date_utc("2026-05-01T10:00:00")) "sans fuseau")
+  assert(is_err(date_utc(12)) "pas un texte")
+  assert_eq(date_utc("2026-05-01T10:00:00+02:00") Ok("2026-05-01T08:00:00Z"))
+end

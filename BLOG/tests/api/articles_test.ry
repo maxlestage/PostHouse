@@ -1,0 +1,95 @@
+# Le parcours d'un article, par l'API et sur le site public.
+
+fn nouveau_blog(adresse)
+  reponse = client.post("/api/v1/blogs" {json: {name: "Journal" slug: adresse}})
+  assert_eq(reponse.status 201)
+  reponse.json
+end
+
+fn nouvel_article(blog_id titre)
+  document = {schema_version: 1 type: "document" blocks: [{id: "a" type: "paragraph" content: "<script>alert(1)</script>"}]}
+  reponse = client.post("/api/v1/blogs/{blog_id}/articles" {json: {title: titre document: document}})
+  assert_eq(reponse.status 201)
+  reponse.json
+end
+
+test "un visiteur est refusé avec le format d'erreur commun"
+  reponse = client.get("/api/v1/blogs")
+  assert_eq(reponse.status 401)
+  assert_eq(reponse.json.error.code "UNAUTHENTICATED")
+  assert_eq(len(reponse.json.error.request_id) 36)
+end
+
+test "un brouillon est invisible, puis publié, puis retiré"
+  client.login("ada@example.com")
+  journal = nouveau_blog("journal")
+  billet = nouvel_article(journal.id "Premier été")
+  adresse = "/blog/journal/premier-ete"
+  assert_eq(billet.status "draft")
+  assert_eq(client.get(adresse).status 404)
+  assert_eq(client.post("/api/v1/articles/{billet.id}/publish").status 200)
+  publie = client.get(adresse)
+  assert_eq(publie.status 200)
+  assert(publie.body.contains("<h1>Premier été</h1>") "le titre")
+  assert(not publie.body.contains("<script>alert(1)") "le HTML de l'auteur est échappé")
+  assert_eq(client.post("/api/v1/articles/{billet.id}/unpublish").status 200)
+  assert_eq(client.get(adresse).status 404)
+end
+
+test "une publication programmée attend son heure"
+  client.login("ada@example.com")
+  journal = nouveau_blog("journal")
+  billet = nouvel_article(journal.id "Plus tard")
+  route = "/api/v1/articles/{billet.id}/schedule"
+  assert_eq(client.post(route {json: {publish_at: "2999-01-01T00:00:00Z"}}).status 200)
+  assert_eq(client.get("/blog/journal/plus-tard").status 404)
+  assert_eq(client.post(route {json: {publish_at: "2020-01-01T00:00:00Z"}}).status 200)
+  assert_eq(client.get("/blog/journal/plus-tard").status 200)
+  assert_eq(client.post(route {json: {publish_at: "2020-01-01"}}).status 422)
+end
+
+test "deux onglets ne s'écrasent pas, et une version se restaure"
+  client.login("ada@example.com")
+  journal = nouveau_blog("journal")
+  billet = nouvel_article(journal.id "Original")
+  route = "/api/v1/articles/{billet.id}"
+  modifie = client.patch(route {json: {revision: 1 title: "Changé"}})
+  assert_eq(modifie.status 200)
+  assert_eq(modifie.json.revision 2)
+  conflit = client.patch(route {json: {revision: 1 title: "Autre onglet"}})
+  assert_eq(conflit.status 409)
+  assert_eq(conflit.json.error.code "REVISION_CONFLICT")
+  restaure = client.post("{route}/restore" {json: {version: 1}})
+  assert_eq(restaure.status 200)
+  assert_eq(restaure.json.title "Original")
+  assert_eq(len(client.get("{route}/versions").json.items) 3)
+end
+
+test "la liste avance avec un curseur"
+  client.login("ada@example.com")
+  journal = nouveau_blog("journal")
+  for titre in ["Un" "Deux" "Trois"] do nouvel_article(journal.id titre)
+  route = "/api/v1/blogs/{journal.id}/articles"
+  debut = client.get(route {query: {limit: 2}}).json
+  assert_eq(len(debut.items) 2)
+  suite = client.get(route {query: {limit: 2 cursor: debut.next_cursor}}).json
+  assert_eq(len(suite.items) 1)
+  assert_eq(suite.next_cursor None)
+  assert_eq(client.get(route {query: {limit: 1000}}).status 422)
+end
+
+test "un champ inconnu et un document invalide sont refusés"
+  client.login("ada@example.com")
+  journal = nouveau_blog("journal")
+  route = "/api/v1/blogs/{journal.id}/articles"
+  assert_eq(client.post(route {json: {title: "A" author_id: 9}}).json.error.code "UNKNOWN_FIELD")
+  assert_eq(client.post(route {json: {title: "A" document: {type: "autre"}}}).json.error.code "INVALID_DOCUMENT")
+end
+
+test "un article supprimé disparaît"
+  client.login("ada@example.com")
+  journal = nouveau_blog("journal")
+  billet = nouvel_article(journal.id "Éphémère")
+  assert_eq(client.delete("/api/v1/articles/{billet.id}").status 204)
+  assert_eq(client.get("/api/v1/articles/{billet.id}").status 404)
+end

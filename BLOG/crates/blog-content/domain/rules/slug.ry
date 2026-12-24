@@ -1,0 +1,28 @@
+# L'adresse lisible d'un contenu.
+
+accents = [
+  ["àáâãäå" "a"] ["ç" "c"] ["èéêë" "e"] ["ìíîï" "i"] ["ñ" "n"]
+  ["òóôõö" "o"] ["ùúûü" "u"] ["ýÿ" "y"] ["œ" "oe"] ["æ" "ae"]
+]
+
+fn sans_accents(texte)
+  resultat = texte
+  for [lettres simple] in accents do
+    for lettre in chars(lettres) do
+      resultat = replace(resultat lettre simple)
+    end
+  end
+  resultat
+end
+
+fn depuis(titre)
+  simple = replace_all(sans_accents(lower(titre)) "[^a-z0-9]+" "-")
+  propre = remove_suffix(remove_prefix(simple "-") "-")
+  court = remove_suffix(take(propre 80) "-")
+  if court == "" then "article" else court
+end
+
+test "un titre français donne une adresse simple"
+  assert_eq(depuis("L'été à Nîmes !") "l-ete-a-nimes")
+  assert_eq(depuis("???") "article")
+end

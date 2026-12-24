@@ -1,0 +1,31 @@
+# Les cas d'utilisation des blogs. Le dépôt de données est donné par l'appelant.
+
+use "../../../blog-permissions/domain/rules/roles.ry" as roles
+
+## Le rôle de l'utilisateur sur un blog, s'il a la permission. Un blog dont
+## il n'est pas membre n'existe pas pour lui.
+fn exiger(depot utilisateur_id blog_id permission) = match depot.role(blog_id.valeur utilisateur_id)
+  None -> Err({status: 404 error: "BLOG_NOT_FOUND"})
+  Some(role) -> if roles.autorise?(role permission) then Ok(role) else Err({status: 403 error: "FORBIDDEN"})
+end
+
+fn lister(depot utilisateur_id) = depot.de_l_utilisateur(utilisateur_id)
+
+fn creer(depot utilisateur_id donnees) = depot.creer(utilisateur_id donnees)
+
+fn consulter(depot utilisateur_id blog_id)
+  exiger(depot utilisateur_id blog_id "blog.read")?
+  ok_or(depot.trouver(blog_id.valeur) {status: 404 error: "BLOG_NOT_FOUND"})
+end
+
+fn membres(depot utilisateur_id blog_id)
+  exiger(depot utilisateur_id blog_id "users.manage")?
+  Ok(depot.membres(blog_id.valeur))
+end
+
+## La propriété d'un blog ne se donne pas par une invitation.
+fn inviter(depot utilisateur_id blog_id courriel role)
+  exiger(depot utilisateur_id blog_id "users.manage")?
+  if role == "owner" then return Err({status: 403 error: "FORBIDDEN"})
+  depot.inviter(blog_id.valeur courriel role)
+end

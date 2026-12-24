@@ -1,0 +1,65 @@
+# Le document d'un article : des blocs structurés, indépendants du HTML.
+
+taille_max = 200000
+
+fn refus() = Err({status: 422 error: "INVALID_DOCUMENT"})
+
+fn texte?(valeur) = match valeur
+  Some(contenu) -> type_of(contenu) == "Text"
+  None -> false
+end
+
+fn niveau?(valeur) = match valeur
+  Some(n) -> type_of(n) == "Int" and n >= 1 and n <= 6
+  None -> false
+end
+
+fn bloc_valide?(bloc)
+  if type_of(bloc) != "Record" then return false
+  if not texte?(get(bloc "id")) then return false
+  if not texte?(get(bloc "content")) then return false
+  match get(bloc "type")
+    Some("heading") -> niveau?(get(bloc "level"))
+    Some("paragraph") -> true
+    Some("markdown") -> true
+    Some("quote") -> true
+    Some("code") -> true
+    _ -> false
+  end
+end
+
+fn valider(document)
+  if type_of(document) != "Record" then return refus()
+  if get(document "schema_version") != Some(1) then return refus()
+  if get(document "type") != Some("document") then return refus()
+  blocs = unwrap_or(get(document "blocks") ())
+  if type_of(blocs) != "List" then return refus()
+  if not all(blocs fn(b) = bloc_valide?(b)) then return refus()
+  if len(to_json(document)) > taille_max then return refus()
+  Ok(document)
+end
+
+fn vide() = {schema_version: 1 type: "document" blocks: []}
+
+## La vue d'un bloc. FACILE échappe les textes, et `markdown` montre le HTML
+## comme du texte : rien de ce qu'écrit un auteur n'est du HTML brut.
+fn vue_bloc(bloc) = match bloc.type
+  "heading" -> h("h{max(2 bloc.level)}" {id: "b-{bloc.id}"} bloc.content)
+  "markdown" -> markdown(bloc.content)
+  "quote" -> blockquote(p(bloc.content))
+  "code" -> pre(code(bloc.content))
+  _ -> p(bloc.content)
+end
+
+fn vue(document) = document.blocks.map(vue_bloc)
+
+test "un document vide est valide"
+  assert(is_ok(valider(vide())) "le document vide")
+end
+
+test "un bloc inconnu, un titre sans niveau et un autre schéma sont refusés"
+  assert(is_err(valider({..vide() blocks: [{id: "a" type: "script" content: "x"}]})) "type inconnu")
+  assert(is_err(valider({..vide() blocks: [{id: "a" type: "heading" content: "x"}]})) "sans niveau")
+  assert(is_err(valider({..vide() schema_version: 2})) "autre schéma")
+  assert(is_err(valider("texte")) "pas un document")
+end
