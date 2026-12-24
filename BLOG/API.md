@@ -2,6 +2,8 @@
 
 Toutes les routes sont sous `/api/v1`. Les corps sont en JSON, sauf l'envoi d'un média (`multipart/form-data`). Un champ inconnu est refusé.
 
+`POST /auth/register` (`email`, `name`, `password`) crée un compte, sans ouvrir de session.
+
 L'API utilise la session ouverte par la page `/login`. Un blog dont vous n'êtes pas membre répond `404`, comme s'il n'existait pas.
 
 ## Erreurs
@@ -99,7 +101,7 @@ Images acceptées : PNG, JPEG, GIF et WebP, reconnues à leur contenu. Un média
 
 ## Prévu au cahier des charges, absent de cette version
 
-- `/auth/*` : la connexion passe par les pages de FACILE.
+- Les autres routes `/auth/*` : la connexion et le mot de passe oublié passent par les pages de FACILE.
 - `/admin/system/jobs`, `/admin/system/backups` et `/admin/system/restore` : les sauvegardes passent par la commande `blog backup`, qui arrête le serveur.
 - `POST /media/{id}/variants`.
 - Les canaux WebSocket `/ws/v1/editor`, `/ws/v1/admin/events` et `/ws/v1/jobs`.

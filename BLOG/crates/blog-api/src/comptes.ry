@@ -1,0 +1,19 @@
+# L'inscription par l'API. FACILE applique ses règles : adresse unique, mot
+# de passe assez long, haché avec Argon2id.
+
+use "routes.ry" as base
+use "../../blog-identity/application/services/verification.ry" as verification
+
+## La liste des champs est fermée : personne ne se déclare administrateur.
+fn inscrire(depots req)
+  donnees = base.corps(req ["email" "name" "password"])?
+  courriel = base.de_sorte(donnees "email" "Text")?
+  nom = base.de_sorte(donnees "name" "Text")?
+  secret = base.de_sorte(donnees "password" "Text")?
+  compte = auth.create_user({email: courriel name: nom password: secret})?
+  verification.premiere_demande(depots compte)
+  json({id: compte.id email: compte.email name: compte.name} 201)
+end
+
+fn ajouter(application depots) = application
+  |> on_post("/auth/register" fn(req) = inscrire(depots req) [mw.rate_limit(20)])

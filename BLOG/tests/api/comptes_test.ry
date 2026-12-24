@@ -1,0 +1,24 @@
+# L'inscription par l'API : règles, champs refusés, connexion ensuite.
+
+route = "/api/v1/auth/register"
+
+test "un compte créé par l'API peut se connecter"
+  cree = client.post(route {json: {email: "ada@example.com" name: "Ada" password: "assez long"}})
+  assert_eq(cree.status 201)
+  assert_eq(cree.json.email "ada@example.com")
+  assert(not cree.body.contains("assez long") "le mot de passe ne revient pas")
+  assert_eq(client.post("/login" {form: {email: "ada@example.com" password: "assez long"}}).status 303)
+  assert_eq(client.get("/api/v1/blogs").status 200)
+end
+
+test "une adresse déjà prise ou un mot de passe trop court est refusé"
+  assert_eq(client.post(route {json: {email: "ada@example.com" name: "Ada" password: "court"}}).status 422)
+  assert_eq(client.post(route {json: {email: "ada@example.com" name: "Ada" password: "assez long"}}).status 201)
+  assert_eq(client.post(route {json: {email: "ada@example.com" name: "Eve" password: "assez long"}}).status 422)
+end
+
+test "l'inscription ne donne pas le rôle d'administrateur"
+  refus = client.post(route {json: {email: "eve@example.com" name: "Eve" password: "assez long" admin: true}})
+  assert_eq(refus.status 422)
+  assert_eq(refus.json.error.code "UNKNOWN_FIELD")
+end
