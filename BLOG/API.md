@@ -137,6 +137,19 @@ Sans SMTP, l'envoi et la programmation répondent `409 MAIL_NOT_CONFIGURED` et l
 
 `/mail/next` et `/mail/{id}/result` sont réservées à `blog-worker`.
 
+## Webhooks
+
+**Pas encore utilisables** : aucun service ne transmet les envois. La création répond donc `409 WEBHOOKS_NOT_CONFIGURED`. Les routes sont réservées à qui peut modifier le blog.
+
+| Méthode | Route | Corps |
+|---|---|---|
+| GET | `/blogs/{id}/webhooks` | |
+| POST | `/blogs/{id}/webhooks` | `url` (en `https`), `events` ; la réponse donne `secret`, une seule fois |
+| DELETE | `/webhooks/{id}` | |
+| GET | `/webhooks/{id}/deliveries` | les 50 derniers envois |
+
+Événements prévus : `article.published`, `article.unpublished`, `article.scheduled`, `article.deleted`, `comment.created`.
+
 ## Notifications en direct
 
 `/ws/v1/notifications` (hors de `/api/v1`) envoie `{id, type, payload}` à chaque notification du compte connecté. Un visiteur est déconnecté avec le code `4401`.

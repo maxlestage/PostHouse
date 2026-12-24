@@ -1,0 +1,44 @@
+# Les commentaires et les noms de leurs auteurs.
+
+comments = model("comments" {
+  article: belongs_to("articles" {on_delete: :cascade})
+  author: belongs_to("users" {on_delete: :cascade})
+  parent: belongs_to("comments" {on_delete: :cascade})
+  content: field(:text {required: true min: 1 max: 5000})
+  status: field(:text {one_of: ["pending" "approved" "rejected" "deleted"] default: "pending"})
+} {id: :uuid index: [[:article :status]]})
+
+fn trouver(id) = comments |> where(:id id) |> db.first
+
+## Une page de commentaires d'un article, dans les états donnés.
+fn page_de(article_id etats curseur taille)
+  base = comments |> where(:article_id article_id) |> where(:status :in etats) |> order_by(:id) |> limit(taille + 1)
+  lignes = match curseur
+    Some(id) -> base |> where(:id ">" id) |> db.all
+    None -> db.all(base)
+  end
+  garde = take(lignes taille)
+  suite = if len(lignes) > taille then Some(garde[-1].id) else None
+  {items: garde next_cursor: suite}
+end
+
+## Les noms des auteurs, jamais leurs adresses : une liste de `[id nom]`.
+fn noms(numeros)
+  if is_empty(numeros) then return []
+  comptes = auth.users |> where(:id :in numeros) |> db.all
+  comptes.map(fn(c) = [c.id c.name])
+end
+
+fn attente(article_ids)
+  if is_empty(article_ids) then return []
+  comments |> where(:article_id :in article_ids) |> where(:status "pending") |> order_by(:created_at) |> limit(100) |> db.all
+end
+
+depot = {
+  noms_des_auteurs: noms
+  commentaires_en_attente: attente
+  commentaire_par_id: trouver
+  page_commentaires: page_de
+  ajouter_commentaire: fn(donnees) = db.insert(comments donnees)
+  ecrire_commentaire: fn(id champs) = db.update(comments id champs)
+}

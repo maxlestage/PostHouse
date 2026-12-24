@@ -10,7 +10,7 @@ Ce document résume le cahier des charges et les décisions prises depuis. L'ava
 |---|---|
 | Langage | RYTHME |
 | Framework | FACILE, seul : interfaces, transport HTTP, routage, API REST, WebSocket |
-| Données | NUAGE, derrière les adaptateurs `adapters/nuage` |
+| Données | base intégrée à FACILE, derrière les adaptateurs `adapters/facile` |
 | Architecture | monolithe modulaire |
 | API | REST sous `/api/v1`, WebSocket sous `/ws/v1` |
 | Identifiants | UUID, sauf les comptes, dont FACILE fixe l'identifiant entier |
@@ -34,7 +34,7 @@ Ce document résume le cahier des charges et les décisions prises depuis. L'ava
 | Fonctionnement sans service SaaS obligatoire | oui |
 | Intégration de RYTHME et FACILE | oui |
 | Utilisation de FACILE pour le transport HTTP | oui |
-| Persistance via NUAGE | oui |
+| Persistance via FACILE (à la place de NUAGE) | oui |
 | Plusieurs blogs indépendants | oui |
 | Comptes et permissions | oui |
 | Éditeur visuel et Markdown | partiel : jamais essayé dans un navigateur |

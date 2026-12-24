@@ -18,6 +18,7 @@ Développement en cours : aucune version n'a encore été publiée.
 - Relecture : un auteur soumet son brouillon, un éditeur le publie ou le renvoie.
 - `install.sh` met aussi à jour Rythme et Facile, et `blog rollback` rétablit les versions d'avant.
 - Comparaison de deux versions d'un article.
+- Les données sont gardées par la base intégrée à FACILE, dans un fichier chiffré, et non plus par NUAGE. L'installation refuse de remplacer un site dont les données sont encore dans NUAGE. Un redémarrage du serveur ferme désormais les sessions.
 - Inscription par l'API : `POST /api/v1/auth/register`.
 - Constructeur visuel de pages dans le studio, avec aperçu.
 - Sections de page : bannière, témoignage, articles récents.

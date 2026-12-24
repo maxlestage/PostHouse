@@ -1,0 +1,32 @@
+# Les webhooks : droits, isolation, et refus quand l'envoi n'est pas prêt.
+
+fn carnet()
+  client.login("ada@example.com")
+  client.post("/api/v1/blogs" {json: {name: "Journal" slug: "journal"}}).json
+end
+
+demande = {url: "https://example.com/hook" events: ["article.published"]}
+
+test "sans jeton d'envoi, un webhook est refusé et rien n'est gardé"
+  route = "/api/v1/blogs/{carnet().id}/webhooks"
+  refus = client.post(route {json: demande})
+  assert_eq(refus.status 409)
+  assert_eq(refus.json.error.code "WEBHOOKS_NOT_CONFIGURED")
+  assert_eq(client.get(route).json.items [])
+end
+
+test "les webhooks d'un autre blog sont hors d'atteinte"
+  route = "/api/v1/blogs/{carnet().id}/webhooks"
+  client.login("mallory@example.com")
+  assert_eq(client.get(route).status 404)
+  assert_eq(client.post(route {json: demande}).status 404)
+end
+
+test "un webhook inconnu est introuvable, et il faut un compte"
+  route = "/api/v1/blogs/{carnet().id}/webhooks"
+  inconnu = "/api/v1/webhooks/00000000-0000-4000-8000-000000000000"
+  assert_eq(client.delete(inconnu).json.error.code "WEBHOOK_NOT_FOUND")
+  assert_eq(client.get("{inconnu}/deliveries").status 404)
+  client.logout()
+  assert_eq(client.get(route).status 401)
+end

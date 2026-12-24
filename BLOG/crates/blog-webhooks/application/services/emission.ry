@@ -1,0 +1,32 @@
+# Ce que BLOG annonce aux webhooks d'un blog.
+
+evenements = ["article.published" "article.unpublished" "article.scheduled" "article.deleted" "comment.created"]
+
+## Aucun service ne transmet encore les envois : rien n'est donc mis en
+## file, et la création d'un webhook est refusée.
+actifs = false
+
+fn heure_dans(secondes)
+  date = now()
+  format_date({..add_seconds(date secondes - date.offset * 60) offset: 0})
+end
+
+## Un envoi impossible à noter n'annule pas l'action qui l'a déclenché.
+fn emettre(depots blog_id evenement donnees)
+  if not actifs then return ()
+  heure = heure_dans(0)
+  contenu = to_json({event: evenement blog_id: blog_id occurred_at: heure data: donnees})
+  for crochet in depots.crochets.crochets_du_blog(blog_id) do
+    if crochet.events.contains(evenement) then noter_envoi(depots {webhook_id: crochet.id event: evenement payload: contenu next_at: heure})
+  end
+end
+
+fn noter_envoi(depots livraison)
+  if is_err(depots.crochets.ajouter_livraison(livraison)) then print_error("blog : envoi de webhook impossible à enregistrer")
+end
+
+test "aucun nom d'événement n'en contient un autre"
+  for nom in evenements do
+    assert_eq(len(evenements.filter(fn(autre) = autre.contains(nom))) 1)
+  end
+end

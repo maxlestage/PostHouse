@@ -5,7 +5,7 @@ L'ordre est celui du cahier des charges. Le détail des tâches est dans le [pla
 | Phase | Fait | Reste |
 |---|---|---|
 | 0. Écosystème | audit, FACILE retenu comme seul framework | |
-| 1. Fondations | erreurs, identifiants, NUAGE, journaux d'audit et de sécurité ; le journal d'application est celui de systemd | |
+| 1. Fondations | erreurs, identifiants, base intégrée à FACILE, journaux d'audit et de sécurité ; le journal d'application est celui de systemd | |
 | 2. FACILE | routes, rendu, sessions, CSRF, comptes | connexion en JSON (`/auth`) |
 | 3. CMS | blogs, articles, pages, catégories, tags, éditeur, versions et leur comparaison, programmation, relecture, conditions de publication | |
 | 4. Présentation | images, quatre thèmes, constructeur visuel avec trois sections | autres sections, variantes d'images, installation de thèmes, domaines |

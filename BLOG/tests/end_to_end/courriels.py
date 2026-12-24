@@ -217,7 +217,7 @@ def main():
         "PORT": str(PORT),
         "APP_URL": SITE,
         "APP_KEY": secrets.token_hex(32),
-        "NUAGE_ENCRYPTION_KEY": secrets.token_hex(32),
+        "MEMORY_ENCRYPTION_KEY": secrets.token_hex(32),
         "MAIL_WORKER_TOKEN": secrets.token_hex(32),
         "SMTP_URL": f"smtp://127.0.0.1:{PORT_SMTP}",
         "SMTP_FROM": "blog@example.com",
@@ -245,4 +245,5 @@ def main():
     print("Tous les e-mails ont été transmis.")
 
 
-main()
+if __name__ == "__main__":
+    main()

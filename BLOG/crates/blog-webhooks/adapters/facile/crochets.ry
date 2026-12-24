@@ -1,0 +1,49 @@
+# Les webhooks et leurs envois.
+
+webhooks = model("webhooks" {
+  blog: belongs_to("blogs" {on_delete: :cascade})
+  url: field(:text {required: true})
+  events: field(:text {required: true})
+  secret: field(:text {required: true})
+} {id: :uuid})
+
+webhook_deliveries = model("webhook_deliveries" {
+  webhook: belongs_to("webhooks" {on_delete: :cascade})
+  event: field(:text {required: true})
+  payload: :text
+  status: field(:text {one_of: ["queued" "sending" "delivered" "failed"] default: "queued"})
+  attempts: field(:int {default: 0})
+  next_at: :datetime
+} {id: :uuid index: [[:status :next_at]]})
+
+## Réserve l'envoi suivant jusqu'à `bail` : deux services n'obtiennent pas
+## le même.
+fn reserver(heure bail)
+  attente = webhook_deliveries |> where(:status :in ["queued" "sending"]) |> where(:next_at "<=" heure)
+  premier = attente |> order_by(:next_at) |> db.first
+  if premier == None then return Ok(None)
+  envoi = unwrap(premier)
+  ligne = attente |> where(:id envoi.id)
+  pris = db.update_where(ligne {status: "sending" next_at: bail attempts: db.increment(1)})?
+  Ok(if pris == 1 then Some({..envoi attempts: envoi.attempts + 1}) else None)
+end
+
+fn envois_de(id) = webhook_deliveries
+  |> where(:webhook_id id)
+  |> pick([:id :event :status :attempts :created_at])
+  |> order_by(:created_at :desc)
+  |> limit(50)
+  |> db.all
+
+depot = {
+  crochets_du_blog: fn(blog_id) = webhooks |> where(:blog_id blog_id) |> order_by(:created_at) |> db.all
+  crochet_par_id: fn(id) = db.find(webhooks id)
+  ajouter_crochet: fn(crochet) = db.insert(webhooks crochet)
+  effacer_crochet: fn(id) = db.delete(webhooks id)
+  ajouter_livraison: fn(livraison) = db.insert(webhook_deliveries livraison)
+  livraisons_de: fn(id) = envois_de(id)
+  livraison_par_id: fn(id) = db.find(webhook_deliveries id)
+  livraison_suivante: fn(heure bail) = reserver(heure bail)
+  remettre_livraison: fn(id heure) = db.update(webhook_deliveries id {status: "queued" next_at: heure})
+  clore_livraison: fn(id statut) = db.update(webhook_deliveries id {status: statut payload: None next_at: None})
+}

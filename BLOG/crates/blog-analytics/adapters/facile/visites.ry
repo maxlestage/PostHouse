@@ -1,0 +1,21 @@
+# Les visites. Rien n'y désigne le visiteur.
+
+analytics_events = model("analytics_events" {
+  blog: belongs_to("blogs" {on_delete: :cascade})
+  article: belongs_to("articles" {on_delete: :cascade})
+  event_type: field(:text {required: true one_of: ["visit"]})
+  occurred_at: :datetime
+} {id: :uuid index: [[:blog :occurred_at]]})
+
+fn du_blog(blog_id) = analytics_events |> where(:blog_id blog_id)
+
+depot = {
+  ajouter_visite: fn(blog_id article_id heure) = db.insert(analytics_events {
+    blog_id: blog_id
+    article_id: article_id
+    event_type: "visit"
+    occurred_at: heure
+  })
+  total_visites: fn(blog_id) = db.count(du_blog(blog_id))
+  visites_article: fn(blog_id article_id) = db.count(du_blog(blog_id) |> where(:article_id article_id))
+}

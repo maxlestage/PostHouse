@@ -10,7 +10,7 @@ flowchart TD
     I --> S["Services : droits et règles"]
     A --> S
     S --> D["Dépôts reçus en paramètre"]
-    D --> B["NUAGE : data/"]
+    D --> B["Base de FACILE : data/blog.facile"]
     D --> M["Fichiers : media/"]
 ```
 
@@ -21,7 +21,7 @@ flowchart TD
 | Entrées | `interfaces/`, `crates/blog-api/` | lire la requête, vérifier sa forme, répondre |
 | Services | `application/services/` | droits, cas d'utilisation |
 | Règles | `domain/rules/` | calculs sans accès aux données |
-| Adaptateurs | `adapters/nuage/`, `adapters/local/` | seuls à appeler `db` ou les fichiers |
+| Adaptateurs | `adapters/facile/`, `adapters/local/` | seuls à appeler `db` ou les fichiers |
 
 Un module n'a que les dossiers dont il se sert.
 

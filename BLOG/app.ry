@@ -2,85 +2,88 @@
 # Ce fichier assemble les modules : lui seul connaît leurs adaptateurs.
 
 use "crates/blog-errors/src/lib.ry" as erreurs
-use "crates/blog-tenancy/adapters/nuage/blogs.ry" as blogs_nuage
-use "crates/blog-content/adapters/nuage/articles.ry" as articles_nuage
-use "crates/blog-categories/adapters/nuage/categories.ry" as categories_nuage
-use "crates/blog-tags/adapters/nuage/tags.ry" as tags_nuage
-use "crates/blog-pages/adapters/nuage/pages.ry" as pages_nuage
+use "crates/blog-tenancy/adapters/facile/blogs.ry" as blogs_donnees
+use "crates/blog-content/adapters/facile/articles.ry" as articles_donnees
+use "crates/blog-categories/adapters/facile/categories.ry" as categories_donnees
+use "crates/blog-tags/adapters/facile/tags.ry" as tags_donnees
+use "crates/blog-pages/adapters/facile/pages.ry" as pages_donnees
 use "crates/blog-api/src/contenus.ry" as routes
-use "crates/blog-comments/adapters/nuage/commentaires.ry" as commentaires_nuage
-use "crates/blog-comments/adapters/nuage/signalements.ry" as signalements_nuage
-use "crates/blog-notifications/adapters/nuage/notifications.ry" as notifications_nuage
+use "crates/blog-comments/adapters/facile/commentaires.ry" as commentaires_donnees
+use "crates/blog-comments/adapters/facile/signalements.ry" as signalements_donnees
+use "crates/blog-notifications/adapters/facile/notifications.ry" as notifications_donnees
 use "crates/blog-notifications/src/canal.ry" as canal
-use "crates/blog-community/adapters/nuage/liens.ry" as liens_nuage
+use "crates/blog-community/adapters/facile/liens.ry" as liens_donnees
 use "crates/blog-api/src/communaute.ry" as communaute
-use "crates/blog-redirects/adapters/nuage/redirections.ry" as redirections_nuage
+use "crates/blog-redirects/adapters/facile/redirections.ry" as redirections_donnees
 use "crates/blog-api/src/redirections.ry" as redirections
 use "crates/blog-seo/domain/rules/seo.ry" as seo
 use "interfaces/public/decouverte.ry" as decouverte
-use "crates/blog-media/adapters/nuage/medias.ry" as medias_nuage
+use "crates/blog-media/adapters/facile/medias.ry" as medias_donnees
 use "crates/blog-storage/adapters/local/disque.ry" as disque
 use "crates/blog-api/src/medias.ry" as medias
-use "crates/blog-themes/adapters/nuage/themes.ry" as themes_nuage
+use "crates/blog-themes/adapters/facile/themes.ry" as themes_donnees
 use "crates/blog-api/src/themes.ry" as themes
 use "crates/blog-api/src/transferts.ry" as transferts
-use "crates/blog-audit/adapters/nuage/journal.ry" as journal_nuage
+use "crates/blog-audit/adapters/facile/journal.ry" as journal_donnees
 use "crates/blog-audit/application/services/journal.ry" as journal
 use "crates/blog-api/src/administration.ry" as administration
-use "crates/blog-publishing/adapters/nuage/reglages.ry" as reglages_nuage
+use "crates/blog-publishing/adapters/facile/reglages.ry" as reglages_donnees
 use "crates/blog-api/src/publication.ry" as publication
 use "crates/blog-mail/src/configuration.ry" as reglages_courriel
-use "crates/blog-mail/adapters/nuage/courrier.ry" as courrier_nuage
+use "crates/blog-mail/adapters/facile/courrier.ry" as courrier_donnees
 use "crates/blog-mail/application/services/envoi.ry" as envoi
-use "crates/blog-identity/adapters/nuage/adresses.ry" as adresses_nuage
-use "crates/blog-newsletter/adapters/nuage/newsletter.ry" as newsletter_nuage
+use "crates/blog-identity/adapters/facile/adresses.ry" as adresses_donnees
+use "crates/blog-newsletter/adapters/facile/newsletter.ry" as newsletter_donnees
 use "crates/blog-api/src/courrier.ry" as file_courriels
 use "crates/blog-api/src/newsletter.ry" as newsletters
 use "crates/blog-api/src/comptes.ry" as comptes
+use "crates/blog-webhooks/adapters/facile/crochets.ry" as crochets_donnees
+use "crates/blog-api/src/crochets.ry" as crochets
 use "interfaces/public/courrier.ry" as liens_courriel
 use "interfaces/administration/courrier.ry" as studio_courriel
 use "interfaces/public/pages.ry" as pages
 use "interfaces/public/recherche.ry" as page_recherche
 use "interfaces/public/commentaires.ry" as avis
 use "interfaces/administration/moderation.ry" as moderation
-use "crates/blog-analytics/adapters/nuage/visites.ry" as visites_nuage
+use "crates/blog-analytics/adapters/facile/visites.ry" as visites_donnees
 use "interfaces/administration/statistiques.ry" as statistiques
 use "interfaces/administration/studio.ry" as studio
 use "interfaces/administration/pages.ry" as studio_pages
 
-courriels = {..courrier_nuage.depot envoi_actif: reglages_courriel.active}
+courriels = {..courrier_donnees.depot envoi_actif: reglages_courriel.active}
 
 depots = {
   courriels: courriels
-  adresses: adresses_nuage.depot
-  newsletter: newsletter_nuage.depot
-  blogs: blogs_nuage.depot
-  articles: articles_nuage.depot
-  categories: categories_nuage.depot
-  tags: tags_nuage.depot
-  pages: pages_nuage.depot
-  commentaires: commentaires_nuage.depot
-  signalements: signalements_nuage.depot
-  notifications: envoi.avec_courriels(notifications_nuage.depot courriels adresses_nuage.depot)
-  liens: liens_nuage.depot
-  redirections: redirections_nuage.depot
-  medias: medias_nuage.depot
+  adresses: adresses_donnees.depot
+  newsletter: newsletter_donnees.depot
+  crochets: crochets_donnees.depot
+  blogs: blogs_donnees.depot
+  articles: articles_donnees.depot
+  categories: categories_donnees.depot
+  tags: tags_donnees.depot
+  pages: pages_donnees.depot
+  commentaires: commentaires_donnees.depot
+  signalements: signalements_donnees.depot
+  notifications: envoi.avec_courriels(notifications_donnees.depot courriels adresses_donnees.depot)
+  liens: liens_donnees.depot
+  redirections: redirections_donnees.depot
+  medias: medias_donnees.depot
   stockage: disque.depot
-  themes: themes_nuage.depot
-  visites: visites_nuage.depot
-  reglages: reglages_nuage.depot
-  journal: journal_nuage.depot
+  themes: themes_donnees.depot
+  visites: visites_donnees.depot
+  reglages: reglages_donnees.depot
+  journal: journal_donnees.depot
   systeme: {
     compter_contenus: fn() = {
       users: db.count(auth.users)
-      blogs: db.count(blogs_nuage.blogs)
-      articles: db.count(articles_nuage.articles)
-      comments: db.count(commentaires_nuage.comments)
+      blogs: db.count(blogs_donnees.blogs)
+      articles: db.count(articles_donnees.articles)
+      comments: db.count(commentaires_donnees.comments)
     }
     compter_activite: fn() = {
-      visits: db.count(visites_nuage.analytics_events)
-      reactions: db.count(liens_nuage.reactions)
-      reports: db.count(signalements_nuage.reports)
+      visits: db.count(visites_donnees.analytics_events)
+      reactions: db.count(liens_donnees.reactions)
+      reports: db.count(signalements_donnees.reports)
     }
   }
 }
@@ -91,41 +94,43 @@ fn en_cas_d_erreur(req statut message) = if starts_with(req.path "/api/")
 
 app("BLOG")
   |> settings({lang: "fr" base_url: seo.site site_name: "BLOG" session: {store: :kv ttl: 1209600}})
-  |> nuage("data")
+  |> database("memory://data/blog.facile")
   |> auth.accounts({name: "BLOG" home: "/studio" mailer: fn(lien) = envoi.reinitialiser(depots lien)})
   |> models([
-    blogs_nuage.blogs
-    blogs_nuage.blog_members
-    articles_nuage.articles
-    articles_nuage.article_contents
-    articles_nuage.article_versions
-    categories_nuage.categories
-    categories_nuage.article_categories
-    tags_nuage.tags
-    tags_nuage.article_tags
-    pages_nuage.pages
-    commentaires_nuage.comments
-    signalements_nuage.reports
-    notifications_nuage.notifications
-    liens_nuage.reactions
-    liens_nuage.bookmarks
-    liens_nuage.follows
-    redirections_nuage.redirects
-    medias_nuage.media
-    medias_nuage.media_usage
-    themes_nuage.blog_themes
-    visites_nuage.analytics_events
-    journal_nuage.audit_logs
-    journal_nuage.security_logs
-    reglages_nuage.blog_settings
-    courrier_nuage.outgoing_emails
-    adresses_nuage.email_addresses
-    newsletter_nuage.newsletter_lists
-    newsletter_nuage.newsletter_subscribers
-    newsletter_nuage.newsletter_templates
-    newsletter_nuage.newsletter_campaigns
+    blogs_donnees.blogs
+    blogs_donnees.blog_members
+    articles_donnees.articles
+    articles_donnees.article_contents
+    articles_donnees.article_versions
+    categories_donnees.categories
+    categories_donnees.article_categories
+    tags_donnees.tags
+    tags_donnees.article_tags
+    pages_donnees.pages
+    commentaires_donnees.comments
+    signalements_donnees.reports
+    notifications_donnees.notifications
+    liens_donnees.reactions
+    liens_donnees.bookmarks
+    liens_donnees.follows
+    redirections_donnees.redirects
+    medias_donnees.media
+    medias_donnees.media_usage
+    themes_donnees.blog_themes
+    visites_donnees.analytics_events
+    journal_donnees.audit_logs
+    journal_donnees.security_logs
+    reglages_donnees.blog_settings
+    courrier_donnees.outgoing_emails
+    adresses_donnees.email_addresses
+    newsletter_donnees.newsletter_lists
+    newsletter_donnees.newsletter_subscribers
+    newsletter_donnees.newsletter_templates
+    newsletter_donnees.newsletter_campaigns
+    crochets_donnees.webhooks
+    crochets_donnees.webhook_deliveries
   ])
-  |> mount("/api/v1" comptes.ajouter(file_courriels.ajouter(newsletters.ajouter(publication.ajouter(administration.ajouter(transferts.ajouter(themes.ajouter(medias.ajouter(redirections.ajouter(communaute.ajouter(routes.api(depots) depots) depots) depots) depots) depots) depots) depots) depots) depots) depots))
+  |> mount("/api/v1" crochets.ajouter(comptes.ajouter(file_courriels.ajouter(newsletters.ajouter(publication.ajouter(administration.ajouter(transferts.ajouter(themes.ajouter(medias.ajouter(redirections.ajouter(communaute.ajouter(routes.api(depots) depots) depots) depots) depots) depots) depots) depots) depots) depots) depots) depots))
   |> on_ws("/ws/v1/notifications" canal.suivre {max_message: 1024})
   |> on_get("/" fn(req) = pages.accueil(depots req))
   |> on_get("/blog/:blog" fn(req) = pages.blog(depots req))

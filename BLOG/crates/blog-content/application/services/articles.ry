@@ -3,6 +3,7 @@
 
 use "../../../blog-permissions/domain/rules/roles.ry" as roles
 use "../../../blog-publishing/domain/rules/conditions.ry" as conditions
+use "../../../blog-webhooks/application/services/emission.ry" as emission
 use "../../domain/rules/document.ry" as documents
 use "../../domain/rules/slug.ry" as slugs
 
@@ -101,7 +102,9 @@ end
 fn supprimer(depots utilisateur_id article_id)
   billet = acces(depots utilisateur_id article_id "article.delete")?
   depots.medias.noter_usages("article" billet.id [])?
-  depots.articles.effacer_article(billet.id maintenant())
+  efface = depots.articles.effacer_article(billet.id maintenant())?
+  emission.emettre(depots billet.blog_id "article.deleted" {article_id: billet.id})
+  Ok(efface)
 end
 
 fn mauvais_etat() = Err({status: 409 error: "INVALID_STATE"})
@@ -151,19 +154,25 @@ end
 fn publier(depots utilisateur_id article_id)
   billet = acces(depots utilisateur_id article_id "article.publish")?
   verifier_conditions(depots billet)?
-  depots.articles.ecrire_etat(billet.id "published" maintenant())
+  publie = depots.articles.ecrire_etat(billet.id "published" maintenant())?
+  emission.emettre(depots billet.blog_id "article.published" {article_id: billet.id title: billet.title slug: billet.slug})
+  Ok(publie)
 end
 
 fn depublier(depots utilisateur_id article_id)
   billet = acces(depots utilisateur_id article_id "article.publish")?
-  depots.articles.ecrire_etat(billet.id "draft" None)
+  retire = depots.articles.ecrire_etat(billet.id "draft" None)?
+  emission.emettre(depots billet.blog_id "article.unpublished" {article_id: billet.id})
+  Ok(retire)
 end
 
 fn programmer(depots utilisateur_id article_id texte)
   billet = acces(depots utilisateur_id article_id "article.publish")?
   date = date_utc(texte)?
   verifier_conditions(depots billet)?
-  depots.articles.ecrire_etat(billet.id "scheduled" date)
+  programme = depots.articles.ecrire_etat(billet.id "scheduled" date)?
+  emission.emettre(depots billet.blog_id "article.scheduled" {article_id: billet.id publish_at: date})
+  Ok(programme)
 end
 
 fn versions(depots utilisateur_id article_id)

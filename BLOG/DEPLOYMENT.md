@@ -49,7 +49,9 @@ sudo blog backup verify <nom>
 sudo blog backup restore <nom>
 ```
 
-La sauvegarde est complète : base et médias pris ensemble, avec un manifeste SHA-256, le tout chiffré. **Le site s'arrête pendant la copie**, car un dossier NUAGE ne se copie que serveur arrêté.
+La sauvegarde est complète : base et médias pris ensemble, avec un manifeste SHA-256, le tout chiffré. **Le site s'arrête pendant la copie**, car le fichier de données ne se copie que serveur arrêté.
+
+Chaque arrêt du serveur ferme les sessions : après une sauvegarde, une mise à jour ou un redémarrage, il faut se reconnecter. Les comptes et les contenus restent. Un seul serveur BLOG doit ouvrir `data/blog.facile` à la fois.
 
 | Réglage dans `/etc/blog.env` | Effet |
 |---|---|

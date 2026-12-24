@@ -52,6 +52,6 @@ FACILE porte le transport HTTP, le routage, l'API REST et les WebSocket, avec so
 
 ## Contrats retenus
 
-- Le métier reçoit ses dépôts de données en paramètre ; seuls les dossiers `adapters/nuage` appellent `db`.
+- Le métier reçoit ses dépôts de données en paramètre ; seuls les dossiers `adapters/facile` appellent `db`. BLOG n'utilise plus NUAGE, que cet audit décrit : les données sont dans la base intégrée à FACILE.
 - Les refus sont des valeurs `Err({status error})` ; `error` est un code stable que `blog-errors` met en forme.
 - Un blog ou un article hors du périmètre de l'utilisateur répond `404`, comme s'il n'existait pas.

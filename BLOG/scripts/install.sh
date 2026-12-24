@@ -9,6 +9,12 @@ cible=/opt/blog
 maison=/var/lib/blog
 [ "$source" != "$cible" ] || { echo "Lancez ce script depuis les sources de la nouvelle version." >&2; exit 1; }
 
+# Les données d'avant étaient gardées par NUAGE : ne pas ouvrir un blog vide à leur place.
+if [ -f "$cible/data/nuage.db" ] && [ ! -f "$cible/data/blog.facile" ]; then
+  echo "$cible/data contient des données NUAGE, que cette version ne lit pas. Rien n'a été changé." >&2
+  exit 1
+fi
+
 id blog > /dev/null 2>&1 || useradd --system --home-dir "$maison" --shell /usr/sbin/nologin blog
 install -d -o blog -g blog -m 750 "$maison"
 install -d -m 755 "$cible"
@@ -35,11 +41,16 @@ if [ ! -f /etc/blog.env ]; then
       echo "PORT=${PORT:-3000}"
       echo "APP_URL=${APP_URL:-http://localhost:${PORT:-3000}}"
       echo "APP_KEY=$(openssl rand -hex 32)"
-      echo "NUAGE_ENCRYPTION_KEY=$(openssl rand -hex 32)"
+      echo "MEMORY_ENCRYPTION_KEY=$(openssl rand -hex 32)"
       echo "BLOG_BACKUP_KEY=$(openssl rand -hex 32)"
     } > /etc/blog.env
   )
   echo "Clés écrites dans /etc/blog.env : gardez-en une copie ailleurs."
+fi
+
+# La clé du fichier de données, ajoutée aussi aux anciennes installations.
+if ! grep -q '^MEMORY_ENCRYPTION_KEY=' /etc/blog.env; then
+  echo "MEMORY_ENCRYPTION_KEY=$(openssl rand -hex 32)" >> /etc/blog.env
 fi
 
 # Le jeton entre BLOG et son service d'envoi, ajouté aussi aux anciennes installations.

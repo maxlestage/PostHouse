@@ -1,0 +1,38 @@
+# Les adresses vérifiées des comptes. Du lien envoyé, seule l'empreinte est
+# gardée.
+
+email_addresses = model("email_addresses" {
+  user: belongs_to("users" {on_delete: :cascade})
+  email: field(:text {required: true})
+  token_hash: field(:text {index: true})
+  expires_at: :datetime
+  verified_at: :datetime
+  muted: field(:bool {default: false})
+} {id: :uuid index: [[:user]]})
+
+fn fiche(compte) = email_addresses |> where(:user_id compte) |> db.first
+
+fn noter(compte champs) = match fiche(compte)
+  Some(ligne) -> db.update(email_addresses ligne.id champs)
+  None -> db.insert(email_addresses {..champs user_id: compte})
+end
+
+## L'adresse vérifiée doit être celle que le compte a aujourd'hui.
+fn verifiee?(compte adresse) = match fiche(compte)
+  Some(ligne) -> ligne.email == adresse and ligne.verified_at != None
+  None -> false
+end
+
+fn accepte?(compte adresse) = match fiche(compte)
+  Some(ligne) -> ligne.email == adresse and ligne.verified_at != None and not ligne.muted
+  None -> false
+end
+
+depot = {
+  compte_par_id: fn(id) = db.find(auth.users id)
+  fiche_du_compte: fn(compte) = fiche(compte)
+  fiche_par_empreinte: fn(empreinte heure) = email_addresses |> where(:token_hash empreinte) |> where(:expires_at ">" heure) |> db.first
+  ecrire_fiche: fn(compte champs) = db.transaction(fn() = noter(compte champs))
+  adresse_verifiee: fn(compte adresse) = verifiee?(compte adresse)
+  accepte_courriels: fn(compte adresse) = accepte?(compte adresse)
+}

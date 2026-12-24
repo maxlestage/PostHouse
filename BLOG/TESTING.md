@@ -16,7 +16,7 @@ Des règles sont aussi testées dans leur propre fichier, avec `test "..."`.
 La CI fait en plus, sur une machine Linux :
 
 1. un contrôle que FACILE est le seul framework HTTP du code ;
-2. un démarrage réel sur un dossier NUAGE chiffré ;
+2. un démarrage réel avec un fichier de données chiffré ;
 3. l'envoi des e-mails à un faux serveur SMTP local (`python3 tests/end_to_end/courriels.py`) : vérification, mot de passe oublié, notification, newsletter, désinscription, adresse refusée ;
 4. une installation, une sauvegarde, une restauration après effacement des données, une mise à jour et un retour arrière.
 

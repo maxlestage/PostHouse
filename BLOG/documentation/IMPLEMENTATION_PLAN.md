@@ -22,7 +22,7 @@ Une tâche est terminée quand ses tests passent en CI. « Écrit » veut dire :
 |---|---|---|---|
 | Connexion JSON, codes de récupération | dépôt Facile, `src/auth` | rien | tests de force brute et de révocation |
 | Journal d'audit (écrit ; restent les journaux d'application et de sécurité séparés) | `crates/blog-audit/` | identifiants | `tests/api/administration_test.ry` : le contenu envoyé n'est pas journalisé |
-| Pages, catégories, tags (écrit) | `crates/blog-pages/`, `blog-categories/`, `blog-tags/`, `blog-application/src/classement.ry`, `blog-database-nuage/src/classement.ry` | content, permissions | `tests/api/classement_test.ry` : isolation par blog |
+| Pages, catégories, tags (écrit) | `crates/blog-pages/`, `blog-categories/`, `blog-tags/`, `blog-application/src/classement.ry`, `blog-database/src/classement.ry` | content, permissions | `tests/api/classement_test.ry` : isolation par blog |
 | Éditeur visuel (écrit ; reste l'édition collaborative) | `client/editeur.ry`, `assets/editeur.js`, `interfaces/administration/studio.ry` | content | `tests/unit/editeur_test.ry`, `tests/integration/studio_test.ry` |
 | Médias (écrit ; restent les dossiers et les variantes) | `crates/blog-media/`, `blog-storage/` ; `blog-images/` à créer | content, permissions | `tests/api/medias_test.ry` : SVG et types falsifiés refusés |
 | Thèmes (quatre thèmes écrits ; constructeur de pages écrit dans `client/constructeur.ry` ; restent l'installation de thèmes et les modèles) | `crates/blog-themes/`, `themes/` | tenancy | `tests/api/themes_test.ry` : un thème inconnu est refusé |
