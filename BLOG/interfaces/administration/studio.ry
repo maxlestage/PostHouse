@@ -9,11 +9,13 @@ use "../../crates/blog-content/domain/rules/slug.ry" as slugs
 use "../../crates/blog-media/application/services/medias.ry" as mediatheque
 use "../../crates/blog-themes/domain/rules/themes.ry" as catalogue
 use "../../crates/blog-themes/application/services/themes.ry" as themes
+use "../../crates/blog-identity/application/services/verification.ry" as verification
 use "../../client/editeur.ry" as editeur
 
 fn cadre(reglages corps) = page({..reglages lang: "fr" theme: true noindex: true} [
   header(nav({"aria-label": "Studio"} [
     a({href: "/studio"} "Studio")
+    a({href: "/studio/emails"} "E-mails")
     a({href: "/account"} "Mon compte")
   ]))
   main(corps)
@@ -30,6 +32,7 @@ fn liste_ou(elements vide) = if is_empty(elements) then p(vide) else ul(elements
 
 fn accueil(depots req)
   compte = moi(req)?
+  verification.premiere_demande(depots unwrap(req.user()))
   liens = blogs.lister(depots.blogs compte).map(fn(b) = li(a({href: "/studio/blogs/{b.id}"} b.name)))
   cadre({title: "Studio"} [
     h1("Mes blogs")
@@ -58,7 +61,7 @@ fn blog(depots req)
   liens = liste.items.map(fn(b) = li([a({href: "/studio/articles/{b.id}"} b.title) " ({b.status})"]))
   cadre({title: "{trouve.name} - Studio"} [
     h1(trouve.name)
-    p([a({href: "/blog/{trouve.slug}"} "Voir le site") " " a({href: "/studio/blogs/{trouve.id}/comments"} "Commentaires à modérer") " " a({href: "/studio/blogs/{trouve.id}/statistics"} "Statistiques")])
+    p([a({href: "/blog/{trouve.slug}"} "Voir le site") " " a({href: "/studio/blogs/{trouve.id}/comments"} "Commentaires à modérer") " " a({href: "/studio/blogs/{trouve.id}/statistics"} "Statistiques") " " a({href: "/studio/blogs/{trouve.id}/newsletter"} "Newsletter") " " a({href: "/studio/blogs/{trouve.id}/pages"} "Pages")])
     liste_ou(liens "Aucun article.")
     form({method: "post" action: "/studio/blogs/{trouve.id}/articles"} [
       label(["Titre du nouvel article" h("input" {name: "title" required: true})])

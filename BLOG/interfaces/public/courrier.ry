@@ -1,0 +1,80 @@
+# Les pages ouvertes depuis un e-mail. Ouvrir un lien ne change rien, car
+# des antivirus les ouvrent aussi : c'est le bouton qui agit.
+
+use "pages.ry" as pages
+use "../../crates/blog-identifiers/src/lib.ry" as ids
+use "../../crates/blog-identity/application/services/verification.ry" as verification
+use "../../crates/blog-newsletter/application/services/newsletter.ry" as service
+
+fn message(titre texte) = pages.cadre({title: titre noindex: true} [h1(titre) p(texte)])
+
+fn textes(sorte) = match sorte
+  "email" -> {titre: "Vérifier mon adresse" bouton: "Confirmer mon adresse" chemin: "/verify-email"}
+  "confirm" -> {titre: "Confirmer mon inscription" bouton: "Recevoir la newsletter" chemin: "/newsletter/confirm"}
+  _ -> {titre: "Se désinscrire" bouton: "Ne plus recevoir la newsletter" chemin: "/newsletter/unsubscribe"}
+end
+
+## Un jeton est en hexadécimal : rien d'autre n'entre dans la page.
+fn jeton(req)
+  recu = lower(req.params.token)
+  if matches(recu "[0-9a-f-]+") then Ok(recu) else Err(:not_found)
+end
+
+fn demander(sorte req)
+  recu = jeton(req)?
+  mots = textes(sorte)
+  pages.cadre({title: mots.titre noindex: true} [
+    h1(mots.titre)
+    form({method: "post" action: "{mots.chemin}/{recu}"} button(mots.bouton))
+  ])
+end
+
+fn verifier(depots req)
+  recu = jeton(req)?
+  verification.confirmer(depots recu)?
+  message("Adresse vérifiée" "Votre adresse e-mail est confirmée.")
+end
+
+fn jeton_abonne(req)
+  recu = jeton(req)?
+  if len(recu) == 64 then Ok(recu) else Err(:not_found)
+end
+
+fn confirmer(depots req)
+  recu = jeton_abonne(req)?
+  service.confirmer(depots recu)?
+  message("Inscription confirmée" "Vous recevrez la prochaine newsletter.")
+end
+
+fn desinscrire(depots req)
+  recu = jeton_abonne(req)?
+  service.desinscrire(depots recu)?
+  message("Désinscription faite" "Vous ne recevrez plus cette newsletter.")
+end
+
+fn liste_demandee(depots req)
+  id = lower(req.params.id)
+  if not ids.uuid?(id) then return Err(:not_found)
+  ok_or(depots.newsletter.liste_par_id(id) :not_found)
+end
+
+fn formulaire(depots req)
+  liste = liste_demandee(depots req)?
+  if not depots.courriels.envoi_actif then return message(liste.name "Les inscriptions sont fermées pour le moment.")
+  pages.cadre({title: liste.name noindex: true} [
+    h1(liste.name)
+    form({method: "post" action: "/newsletter/lists/{liste.id}"} [
+      label(["Votre e-mail" h("input" {type: "email" name: "email" required: true maxlength: 254})])
+      label([h("input" {type: "checkbox" name: "consent" value: "yes" required: true}) service.consentement])
+      button("S'abonner")
+    ])
+  ])
+end
+
+fn inscrire(depots req)
+  liste = liste_demandee(depots req)?
+  recu = req.form()
+  if get(recu "consent") != Some("yes") then return Err({status: 422 error: "INVALID_PARAMETER"})
+  service.inscrire(depots liste.id unwrap_or(get(recu "email") ""))?
+  message("Vérifiez vos e-mails" "Si cette adresse peut être inscrite, un lien de confirmation lui est envoyé.")
+end

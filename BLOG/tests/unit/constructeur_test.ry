@@ -1,0 +1,25 @@
+# Les règles du constructeur de pages, sans navigateur.
+
+use "../../client/constructeur.ry" as constructeur
+use "../../crates/blog-content/domain/rules/document.ry" as documents
+
+test "chaque section proposée est acceptée par le serveur"
+  for sorte in constructeur.sortes do
+    document = {..documents.vide() blocks: [constructeur.nouveau("a" sorte[0])]}
+    assert(is_ok(documents.valider_page(document)) "la section {sorte[0]}")
+  end
+end
+
+test "une section se déplace sans sortir de la page"
+  blocs = [constructeur.nouveau("a" "hero") constructeur.nouveau("b" "paragraph")]
+  assert_eq(constructeur.deplacer(blocs "a" 9).map(fn(b) = b.id) ["b" "a"])
+  assert_eq(constructeur.deplacer(blocs "absente" 0).map(fn(b) = b.id) ["a" "b"])
+end
+
+test "un changement fait pendant l'envoi reste à enregistrer"
+  depart = constructeur.init({id: "p" titre: "Accueil" statut: "draft" blocs: [] medias: []})
+  change = constructeur.change(depart "Autre" [])
+  assert_eq(change.sauvegarde "modifie")
+  assert_eq(constructeur.apres_envoi(change).sauvegarde "modifie")
+  assert_eq(constructeur.apres_envoi({..change envoyee: change.serie}).sauvegarde "enregistre")
+end

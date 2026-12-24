@@ -1,0 +1,17 @@
+# Les jetons des liens envoyés par e-mail. `uuid()` seul se devine : le
+# secret partagé avec `blog-worker` rend le résultat imprévisible.
+
+use "configuration.ry" as reglages
+
+fn deriver(secret graine)
+  interieur = sha256("{secret}:{graine}")
+  sha256("{secret}:{interieur}")
+end
+
+fn nouveau() = deriver(reglages.jeton uuid())
+
+test "un jeton dépend du secret et de sa graine"
+  assert_eq(len(deriver("secret" "a")) 64)
+  assert(deriver("secret" "a") != deriver("autre" "a") "un autre secret")
+  assert(deriver("secret" "a") != deriver("secret" "b") "une autre graine")
+end

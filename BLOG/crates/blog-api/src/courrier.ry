@@ -1,0 +1,51 @@
+# Les routes du service d'envoi, `blog-worker`. Elles n'existent que si SMTP
+# est configuré, et demandent le jeton partagé avec ce service.
+
+use "routes.ry" as base
+use "../../blog-mail/src/configuration.ry" as reglages
+use "../../blog-mail/domain/rules/message.ry" as message
+use "../../blog-mail/application/services/envoi.ry" as envoi
+use "../../blog-newsletter/application/services/newsletter.ry" as newsletter
+use "../../blog-identifiers/src/lib.ry" as ids
+
+fn rendre(depots courriel)
+  if not reglages.adresse_valide?(courriel.recipient) then return refuser(depots courriel)
+  text(message.composer(reglages.expediteur courriel))
+    |> with_header("x-mail-id" courriel.id)
+    |> with_header("x-mail-to" courriel.recipient)
+    |> with_header("cache-control" "no-store")
+end
+
+fn refuser(depots courriel)
+  depots.courriels.clore_courriel(courriel.id "failed")?
+  no_content()
+end
+
+## Le message suivant, réservé dix minutes ; 204 quand la file est vide.
+fn suivant(depots req)
+  newsletter.lancer_dues(depots)
+  reserve = depots.courriels.courriel_suivant(envoi.heure_dans(0) envoi.heure_dans(600))?
+  match reserve
+    Some(courriel) -> rendre(depots courriel)
+    None -> no_content()
+  end
+end
+
+fn resultat(depots req)
+  id = lower(req.params.id)
+  if not ids.uuid?(id) then return Err({status: 404 error: "NOT_FOUND"})
+  donnees = base.corps(req ["result"])?
+  issue = base.de_sorte(donnees "result" "Text")?
+  clos = envoi.rapporter(depots id issue)?
+  # Une adresse refusée pour de bon ne reçoit plus de newsletter.
+  if issue == "bounced" then depots.newsletter.adresse_en_echec(clos.recipient)
+  no_content()
+end
+
+fn ajouter(application depots)
+  if not reglages.active then return application
+  garde = mw.bearer(reglages.jeton)
+  application
+    |> on_post("/mail/next" fn(req) = suivant(depots req) [garde])
+    |> on_post("/mail/:id/result" fn(req) = resultat(depots req) [garde])
+end

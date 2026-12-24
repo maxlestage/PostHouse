@@ -18,12 +18,27 @@ end
 ## Une connexion manquante ou un droit manquant.
 fn refus?(statut) = statut == 401 or statut == 403
 
+## Les liens reçus par e-mail portent un jeton : il n'entre pas au journal.
+fn chemin_public(chemin) = match find(["/verify-email/" "/newsletter/confirm/" "/newsletter/unsubscribe/"] fn(debut) = starts_with(chemin debut))
+  Some(debut) -> "{debut}***"
+  None -> chemin
+end
+
+## Le service d'envoi interroge la file sans cesse : ce n'est pas une action.
+fn a_garder?(chemin) = not starts_with(chemin "/api/v1/mail/")
+
 fn noter(depots req next)
   reponse = next(req)
   match methode(req)
-    Some(nom) -> depots.journal.ajouter_trace({actor_id: acteur(req) method: nom path: req.path status: reponse.status})
+    Some(nom) -> if a_garder?(req.path) then depots.journal.ajouter_trace({actor_id: acteur(req) method: nom path: chemin_public(req.path) status: reponse.status}) else ()
     None -> ()
   end
-  if refus?(reponse.status) then depots.journal.ajouter_alerte({actor_id: acteur(req) method: unwrap_or(methode(req) "GET") path: req.path status: reponse.status})
+  if refus?(reponse.status) then depots.journal.ajouter_alerte({actor_id: acteur(req) method: unwrap_or(methode(req) "GET") path: chemin_public(req.path) status: reponse.status})
   reponse
+end
+
+test "le jeton d'un lien n'entre pas au journal"
+  assert_eq(chemin_public("/verify-email/secret") "/verify-email/***")
+  assert_eq(chemin_public("/newsletter/confirm/secret") "/newsletter/confirm/***")
+  assert_eq(chemin_public("/api/v1/blogs") "/api/v1/blogs")
 end

@@ -39,7 +39,14 @@ fn blog(depots req)
     p(trouve.description)
     p([a({href: "/search/{trouve.slug}"} "Rechercher") " " a({href: "/feed/{trouve.slug}"} "Flux Atom")])
     liste_ou(liens "Aucun article publié.")
+    newsletters(depots trouve)
   ])
+end
+
+## Les newsletters du blog, si leurs e-mails peuvent partir.
+fn newsletters(depots carnet)
+  if not depots.courriels.envoi_actif then return ()
+  depots.newsletter.listes_du_blog(carnet.id).map(fn(l) = p(a({href: "/newsletter/lists/{l.id}"} "S'abonner : {l.name}")))
 end
 
 ## Une adresse sans article mène ailleurs si une redirection le dit.

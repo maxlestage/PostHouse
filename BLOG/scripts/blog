@@ -119,7 +119,7 @@ retour() {
 case "${1:-} ${2:-}" in
   "start "*|"stop "*|"restart "*) systemctl "$1" blog ;;
   "status "*) attendre; repond; echo ;;
-  "logs "*) journalctl -u blog --no-pager -n 200 ;;
+  "logs "*) journalctl -u blog -u blog-worker --no-pager -n 200 ;;
   "version "*) cat "$racine/VERSION" ;;
   "diagnostics "*) cat "$racine/VERSION"; (cd / && runuser -u blog -- "$outils/actuel/.local/bin/facile" version); df -h "$racine"; repond || echouer "le serveur ne répond pas" ;;
   "backup create") creer ;;

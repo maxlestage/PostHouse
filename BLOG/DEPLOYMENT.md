@@ -13,6 +13,33 @@ sudo APP_URL=https://blog.example.com PORT=3000 bash scripts/install.sh
 - Les clés sont dans `/etc/blog.env`, lisible par root seul. **Gardez-en une copie ailleurs** : sans elles, ni les données ni les sauvegardes ne sont lisibles.
 - Pour HTTPS, ajoutez `TLS_CERT` et `TLS_KEY` à `/etc/blog.env`, ou placez un proxy devant le port.
 
+## Activer les e-mails
+
+BLOG marche sans service d'e-mail. Les messages sont alors notés « non envoyés », sans leur texte, dans la page **E-mails** du studio et dans le journal. Ils ne partiront pas plus tard.
+
+Pour activer l'envoi, ajoutez ces lignes à `/etc/blog.env`, puis lancez `sudo blog restart` :
+
+```sh
+SMTP_URL=smtp://mail.example.com:587
+SMTP_FROM=blog@example.com
+SMTP_USER=blog@example.com
+SMTP_PASSWORD='mot de passe'
+```
+
+| Réglage | Effet |
+|---|---|
+| `SMTP_URL` | `smtp://` (chiffré par STARTTLS) ou `smtps://` (chiffré dès la connexion) |
+| `SMTP_FROM` | l'adresse d'expédition, seule, sans nom |
+| `SMTP_USER`, `SMTP_PASSWORD` | le compte, si le serveur en demande un |
+| `SMTP_INSECURE=1` | envoie sans chiffrement : pour un relais sur la même machine seulement |
+| `MAIL_PER_MINUTE` | la limite d'envoi (30 par minute) |
+
+N'importe quel serveur SMTP convient. `install.sh` crée aussi `MAIL_WORKER_TOKEN`, qui protège la file d'envoi et les liens : ne le partagez pas.
+
+Le service `blog-worker` transmet les messages. Un échec passager est réessayé, cinq essais en tout. Une adresse refusée pour de bon pendant l'envoi ne reçoit plus de newsletter. Les rebonds qui arrivent plus tard, par e-mail, ne sont pas lus.
+
+Pour que vos messages n'arrivent pas en indésirables, publiez les enregistrements DNS SPF, DKIM et DMARC que donne votre service SMTP. C'est lui qui signe avec DKIM : BLOG ne signe pas.
+
 ## Sauvegarder et restaurer
 
 ```sh

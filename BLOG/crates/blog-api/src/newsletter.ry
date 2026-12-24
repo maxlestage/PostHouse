@@ -1,0 +1,119 @@
+# Les routes de la newsletter, et l'état des e-mails pour les administrateurs.
+
+use "routes.ry" as base
+use "administration.ry" as administration
+use "../../blog-identifiers/src/lib.ry" as ids
+use "../../blog-mail/application/services/envoi.ry" as envoi
+use "../../blog-newsletter/application/services/newsletter.ry" as service
+
+fn numero(req)
+  id = lower(req.params.id)
+  if ids.uuid?(id) then Ok(id) else Err({status: 404 error: "NEWSLETTER_NOT_FOUND"})
+end
+
+fn etat(depots req)
+  administrateur(req)?
+  json({..envoi.etat(depots) items: depots.courriels.derniers_courriels()})
+end
+
+fn administrateur(req) = administration.administrateur(req)
+
+fn listes(depots req)
+  moi = base.utilisateur(req)?
+  id = ids.blog_id(req.params.id)?
+  trouvees = service.listes(depots moi id.valeur)?
+  json({items: trouvees})
+end
+
+fn creer_liste(depots req)
+  moi = base.utilisateur(req)?
+  id = ids.blog_id(req.params.id)?
+  donnees = base.corps(req ["name"])?
+  nom = base.de_sorte(donnees "name" "Text")?
+  creee = service.creer_liste(depots moi id.valeur nom)?
+  json(creee 201)
+end
+
+fn abonnes(depots req)
+  moi = base.utilisateur(req)?
+  id = numero(req)?
+  trouves = service.abonnes(depots moi id)?
+  json({items: trouves})
+end
+
+fn classer(depots req)
+  moi = base.utilisateur(req)?
+  id = numero(req)?
+  donnees = base.corps(req ["email" "segment"])?
+  adresse = base.de_sorte(donnees "email" "Text")?
+  segment = base.de_sorte(donnees "segment" "Text")?
+  classe = service.classer(depots moi id lower(adresse) segment)?
+  json({email: classe.email segment: classe.segment})
+end
+
+fn modeles(depots req)
+  moi = base.utilisateur(req)?
+  id = ids.blog_id(req.params.id)?
+  trouves = service.modeles(depots moi id.valeur)?
+  json({items: trouves})
+end
+
+fn creer_modele(depots req)
+  moi = base.utilisateur(req)?
+  id = ids.blog_id(req.params.id)?
+  donnees = base.corps(req ["name" "subject" "body"])?
+  cree = service.creer_modele(depots moi id.valeur donnees)?
+  json(cree 201)
+end
+
+fn campagnes(depots req)
+  moi = base.utilisateur(req)?
+  id = ids.blog_id(req.params.id)?
+  trouvees = service.campagnes(depots moi id.valeur)?
+  json({items: trouvees})
+end
+
+fn creer_campagne(depots req)
+  moi = base.utilisateur(req)?
+  id = numero(req)?
+  donnees = base.corps(req ["subject" "body" "segment"])?
+  creee = service.creer_campagne(depots moi id donnees)?
+  json(creee 201)
+end
+
+fn envoyer(depots req)
+  moi = base.utilisateur(req)?
+  id = numero(req)?
+  nombre = service.envoyer(depots moi id)?
+  json({queued: nombre} 202)
+end
+
+fn programmer(depots req)
+  moi = base.utilisateur(req)?
+  id = numero(req)?
+  donnees = base.corps(req ["send_at"])?
+  date = base.de_sorte(donnees "send_at" "Text")?
+  prevue = service.programmer(depots moi id date)?
+  json(prevue)
+end
+
+fn chiffres(depots req)
+  moi = base.utilisateur(req)?
+  id = numero(req)?
+  bilan = service.chiffres(depots moi id)?
+  json(bilan)
+end
+
+fn ajouter(application depots) = application
+  |> on_get("/admin/mail" fn(req) = etat(depots req))
+  |> on_get("/blogs/:id/newsletter/lists" fn(req) = listes(depots req))
+  |> on_post("/blogs/:id/newsletter/lists" fn(req) = creer_liste(depots req))
+  |> on_get("/blogs/:id/newsletter/templates" fn(req) = modeles(depots req))
+  |> on_post("/blogs/:id/newsletter/templates" fn(req) = creer_modele(depots req))
+  |> on_get("/blogs/:id/newsletter/campaigns" fn(req) = campagnes(depots req))
+  |> on_get("/newsletter/lists/:id/subscribers" fn(req) = abonnes(depots req))
+  |> on_patch("/newsletter/lists/:id/subscribers" fn(req) = classer(depots req))
+  |> on_post("/newsletter/lists/:id/campaigns" fn(req) = creer_campagne(depots req))
+  |> on_post("/newsletter/campaigns/:id/send" fn(req) = envoyer(depots req))
+  |> on_post("/newsletter/campaigns/:id/schedule" fn(req) = programmer(depots req))
+  |> on_get("/newsletter/campaigns/:id/statistics" fn(req) = chiffres(depots req))

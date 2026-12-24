@@ -1,0 +1,19 @@
+[Unit]
+Description=BLOG, envoi des e-mails
+After=blog.service
+PartOf=blog.service
+
+[Service]
+User=blog
+Group=blog
+EnvironmentFile=/etc/blog.env
+ExecStart=/opt/blog/scripts/blog-worker
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+
+[Install]
+WantedBy=blog.service

@@ -116,6 +116,25 @@ Pour les administrateurs de l'installation seulement.
 | GET | `/admin/security` | les 100 derniers accès refusés (`401`, `403`) |
 | GET | `/admin/audit` | les 100 dernières écritures : compte, méthode, chemin, statut |
 
+## E-mails et newsletter
+
+| Méthode | Route | Corps |
+|---|---|---|
+| GET | `/admin/mail` | administrateurs : envoi configuré ou non, compteurs, 50 derniers messages |
+| GET, POST | `/blogs/{id}/newsletter/lists` | `name` |
+| GET, POST | `/blogs/{id}/newsletter/templates` | `name`, `subject`, `body` |
+| GET | `/blogs/{id}/newsletter/campaigns` | |
+| GET | `/newsletter/lists/{id}/subscribers` | |
+| PATCH | `/newsletter/lists/{id}/subscribers` | `email`, `segment` |
+| POST | `/newsletter/lists/{id}/campaigns` | `subject`, `body`, `segment` facultatif |
+| POST | `/newsletter/campaigns/{id}/send` | |
+| POST | `/newsletter/campaigns/{id}/schedule` | `send_at`, avec son fuseau |
+| GET | `/newsletter/campaigns/{id}/statistics` | en attente, transmis, en échec |
+
+Sans SMTP, l'envoi et la programmation répondent `409 MAIL_NOT_CONFIGURED` et la campagne reste un brouillon. Un modèle est un texte à recopier dans une campagne.
+
+`/mail/next` et `/mail/{id}/result` sont réservées à `blog-worker`.
+
 ## Notifications en direct
 
 `/ws/v1/notifications` (hors de `/api/v1`) envoie `{id, type, payload}` à chaque notification du compte connecté. Un visiteur est déconnecté avec le code `4401`.

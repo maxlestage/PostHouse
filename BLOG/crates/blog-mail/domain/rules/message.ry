@@ -1,0 +1,47 @@
+# La composition d'un message (RFC 5322). Sujet et texte sont codés en
+# Base64 : aucun contenu ne peut ajouter un en-tête.
+
+fn sur_une_ligne(texte) = trim(replace_all(texte "\\s+" " "))
+
+## Des morceaux de dix caractères : un mot codé fait 75 signes au plus.
+fn coder_sujet(texte) = join(chunks(sur_une_ligne(texte) 10).map(fn(m) = "=?UTF-8?B?{base64_encode(m)}?=") "\n ")
+
+fn coder_texte(texte) = join(chunks(base64_encode(texte) 76) "\n")
+
+## Un clic suffit pour se désinscrire (RFC 8058).
+fn entetes_de_liste(adresse) = if type_of(adresse) != "Text" then [] else [
+  "List-Unsubscribe: <{adresse}>"
+  "List-Unsubscribe-Post: List-Unsubscribe=One-Click"
+]
+
+## Le message, sans sa date : `blog-worker` l'ajoute à l'envoi.
+fn composer(expediteur courriel)
+  domaine = replace_all(expediteur ".*@" "")
+  entetes = [
+    "From: BLOG <{expediteur}>"
+    "To: <{courriel.recipient}>"
+    "Subject: {coder_sujet(courriel.subject)}"
+    "Message-ID: <{courriel.id}@{domaine}>"
+    "Auto-Submitted: auto-generated"
+    "MIME-Version: 1.0"
+    "Content-Type: text/plain; charset=utf-8"
+    "Content-Transfer-Encoding: base64"
+  ]
+  tout = entetes + entetes_de_liste(courriel.unsubscribe_url) + ["" coder_texte(courriel.body)]
+  assemble = join(tout "\n")
+  "{assemble}\n"
+end
+
+test "un sujet n'ajoute pas d'en-tête"
+  courriel = {id: "a" recipient: "ada@example.com" subject: "Bonjour\nBcc: x@example.com" body: "Texte" unsubscribe_url: None}
+  message = composer("blog@example.com" courriel)
+  assert(not message.contains("Bcc") "le retour à la ligne est neutralisé")
+  assert(message.contains("Message-ID: <a@example.com>") "l'identifiant du message")
+  assert(message.contains(base64_encode("Texte")) "le texte est codé")
+  assert(not message.contains("List-Unsubscribe") "pas une newsletter")
+end
+
+test "une newsletter porte son lien de désinscription"
+  courriel = {id: "a" recipient: "ada@example.com" subject: "Lettre" body: "Texte" unsubscribe_url: "https://example.com/x"}
+  assert(composer("blog@example.com" courriel).contains("List-Unsubscribe: <https://example.com/x>") "l'en-tête")
+end

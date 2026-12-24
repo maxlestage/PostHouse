@@ -26,10 +26,11 @@ Une tâche est terminée quand ses tests passent en CI. « Écrit » veut dire :
 | Éditeur visuel (écrit ; reste l'édition collaborative) | `client/editeur.ry`, `assets/editeur.js`, `interfaces/administration/studio.ry` | content | `tests/unit/editeur_test.ry`, `tests/integration/studio_test.ry` |
 | Médias (écrit ; restent les dossiers et les variantes) | `crates/blog-media/`, `blog-storage/` ; `blog-images/` à créer | content, permissions | `tests/api/medias_test.ry` : SVG et types falsifiés refusés |
 | Thèmes (quatre thèmes écrits ; restent l'installation de thèmes, les modèles et le constructeur) | `crates/blog-themes/`, `themes/` | tenancy | `tests/api/themes_test.ry` : un thème inconnu est refusé |
-| Communauté (commentaires, réactions, favoris, abonnements, signalements et notifications internes écrits ; restent les notifications par e-mail) | `crates/blog-comments/`, `blog-community/` | content, permissions | `tests/api/communaute_test.ry`, `tests/integration/commentaires_test.ry` |
-| Recherche et SEO (écrit ; restent les traductions et les recommandations) | `crates/blog-search/`, `blog-seo/`, `blog-redirects/` | content | `tests/integration/recherche_test.ry`, `tests/integration/seo_test.ry` |
+| Communauté (commentaires, réactions, favoris, abonnements, signalements, notifications internes et par e-mail écrits ; reste l'édition collaborative) | `crates/blog-comments/`, `blog-community/` | content, permissions | `tests/api/communaute_test.ry`, `tests/integration/commentaires_test.ry` |
+| Recherche et SEO (écrit ; restent les traductions) | `crates/blog-search/`, `blog-seo/`, `blog-redirects/` | content | `tests/integration/recherche_test.ry`, `tests/integration/seo_test.ry` |
 | Statistiques de visites (écrit) | `crates/blog-analytics/` | content, permissions | `tests/integration/statistiques_test.ry` |
-| Newsletter, monétisation | crates du même nom | SMTP dans l'écosystème | désinscription, consentement |
+| E-mails et newsletter (écrit) | `crates/blog-mail/`, `blog-identity/`, `blog-newsletter/`, `scripts/blog-worker` | tenancy, notifications | `tests/integration/courriels_test.ry` sans SMTP, `tests/end_to_end/courriels.py` avec un faux serveur SMTP |
+| Monétisation | `crates/blog-monetization/`, `blog-payments/` | tenancy | un contenu payant reste fermé sans droit d'accès |
 | Extensions | `crates/blog-extensions/` | isolation de processus | une extension ne dépasse pas ses permissions |
 | Installation, sauvegarde, restauration, mise à jour (écrit) | `scripts/install.sh`, `scripts/blog`, `scripts/blog.service` | rien | étape d'installation de la CI |
 | Exploitation, suite | `blog-worker`, supervision, sauvegarde incrémentale, export d'un blog | modules précédents | restauration d'un seul blog |
