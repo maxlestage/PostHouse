@@ -4,6 +4,7 @@ use "routes.ry" as base
 use "../../blog-identifiers/src/lib.ry" as ids
 use "../../blog-export/application/services/export.ry" as exports
 use "../../blog-import/application/services/import.ry" as imports
+use "../../blog-import/domain/rules/conversion.ry" as conversion
 
 fn sortir(depots req)
   moi = base.utilisateur(req)?
@@ -22,6 +23,22 @@ fn entrer(depots req)
   json(cree 201)
 end
 
+## Un fichier d'une autre plateforme devient un export de BLOG, puis suit
+## le même import et ses contrôles.
+fn entrer_depuis(depots req sorte convertir)
+  moi = base.utilisateur(req)?
+  donnees = base.corps(req ["slug" "name" "export"])?
+  adresse = base.de_sorte(donnees "slug" "Text")?
+  if not matches(adresse "[a-z0-9]+(-[a-z0-9]+)*") then return base.invalide()
+  nom = base.de_sorte(donnees "name" "Text")?
+  source = base.de_sorte(donnees "export" sorte)?
+  contenu = convertir(nom source)?
+  cree = imports.importer(depots moi adresse contenu)?
+  json(cree 201)
+end
+
 fn ajouter(application depots) = application
+  |> on_post("/blogs/import/ghost" fn(req) = entrer_depuis(depots req "Record" conversion.depuis_ghost))
+  |> on_post("/blogs/import/wordpress" fn(req) = entrer_depuis(depots req "Text" conversion.depuis_wordpress))
   |> on_get("/blogs/:id/export" fn(req) = sortir(depots req))
   |> on_post("/blogs/import" fn(req) = entrer(depots req))

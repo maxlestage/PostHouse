@@ -1,0 +1,12 @@
+# Le canal des notifications. Chaque compte a son salon, choisi d'après sa
+# session et jamais d'après ce que le client envoie.
+
+fn salon(compte) = "compte:{compte}"
+
+fn suivre(event) = match event.type
+  :open -> match event.req.user()
+    Some(compte) -> [ws.join(salon(compte.id))]
+    None -> [ws.close(4401 "UNAUTHENTICATED")]
+  end
+  _ -> []
+end

@@ -1,0 +1,34 @@
+# L'administration de l'installation : droits, chiffres et audit.
+
+fn chef() = client.login({email: "chef@example.com" admin: true})
+
+test "l'administration est fermée aux autres"
+  for route in ["dashboard" "statistics" "audit"] do
+    client.logout()
+    assert_eq(client.get("/api/v1/admin/{route}").status 401)
+    client.login("ada@example.com")
+    assert_eq(client.get("/api/v1/admin/{route}").status 403)
+  end
+end
+
+test "le tableau de bord compte les contenus"
+  chef()
+  client.post("/api/v1/blogs" {json: {name: "Journal" slug: "journal"}})
+  assert_eq(client.get("/api/v1/admin/dashboard").json.blogs 1)
+  client.get("/blog/journal")
+  assert_eq(client.get("/api/v1/admin/statistics").json.visits 1)
+end
+
+test "une écriture est journalisée sans son contenu"
+  ada = client.login("ada@example.com")
+  assert_eq(client.post("/api/v1/blogs" {json: {name: "Confidentiel" slug: "journal"}}).status 201)
+  assert_eq(client.post("/api/v1/blogs" {json: {}}).status 422)
+  chef()
+  reponse = client.get("/api/v1/admin/audit")
+  traces = reponse.json.items
+  assert_eq(len(traces) 2)
+  assert(all(traces fn(t) = t.actor_id == ada.id and t.method == "POST" and t.path == "/api/v1/blogs") "qui et quoi")
+  assert(any(traces fn(t) = t.status == 201) "la réussite")
+  assert(any(traces fn(t) = t.status == 422) "le refus")
+  assert(not reponse.body.contains("Confidentiel") "le contenu n'est pas gardé")
+end

@@ -1,0 +1,21 @@
+# Le canal des notifications : chacun n'entre que dans son salon.
+
+use "../../crates/blog-notifications/src/canal.ry" as canal
+
+fn ouverture(compte) = {type: :open req: {user: fn() = compte}}
+
+test "un compte connecté rejoint son salon"
+  assert_eq(canal.suivre(ouverture(Some({id: 7}))) [ws.join("compte:7")])
+end
+
+test "un visiteur est renvoyé"
+  assert_eq(canal.suivre(ouverture(None)) [ws.close(4401 "UNAUTHENTICATED")])
+end
+
+test "un message du client ne fait rien"
+  assert_eq(canal.suivre({type: :message text: "compte:1"}) [])
+end
+
+test "la route demande un WebSocket"
+  assert_eq(client.get("/ws/v1/notifications").status 426)
+end

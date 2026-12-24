@@ -1,5 +1,7 @@
 # Les notifications internes, gardées par NUAGE.
 
+use "../../src/canal.ry" as canal
+
 notifications = model("notifications" {
   user: belongs_to("users" {on_delete: :cascade})
   type: field(:text {required: true})
@@ -7,8 +9,15 @@ notifications = model("notifications" {
   read_at: :datetime
 } {id: :uuid index: [[:user]]})
 
+## Garde la notification, puis prévient les pages ouvertes de ce compte.
+fn ajouter(compte sorte contenu)
+  creee = db.insert(notifications {user_id: compte type: sorte payload: contenu})?
+  ws.publish(canal.salon(compte) {id: creee.id type: sorte payload: contenu})
+  Ok(creee)
+end
+
 depot = {
-  ajouter_notification: fn(compte sorte contenu) = db.insert(notifications {user_id: compte type: sorte payload: contenu})
+  ajouter_notification: ajouter
   notifications_de: fn(compte) = notifications |> where(:user_id compte) |> order_by(:created_at :desc) |> limit(50) |> db.all
   notification_du_compte: fn(compte id) = notifications |> where(:user_id compte) |> where(:id id) |> db.first
   marquer_lue: fn(id heure) = db.update(notifications id {read_at: heure})

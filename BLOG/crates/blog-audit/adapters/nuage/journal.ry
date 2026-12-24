@@ -1,0 +1,13 @@
+# Le journal d'audit, gardé par NUAGE. Il survit au compte qu'il nomme.
+
+audit_logs = model("audit_logs" {
+  actor_id: :int
+  method: field(:text {required: true})
+  path: field(:text {required: true})
+  status: field(:int {required: true})
+} {id: :uuid})
+
+depot = {
+  ajouter_trace: fn(trace) = db.insert(audit_logs trace)
+  traces_recentes: fn() = audit_logs |> order_by(:created_at :desc) |> limit(100) |> db.all
+}

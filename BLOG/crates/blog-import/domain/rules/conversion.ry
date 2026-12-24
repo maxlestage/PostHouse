@@ -1,0 +1,166 @@
+# Les exports de Ghost et de WordPress, ramenés au format d'export de BLOG.
+# Seul le texte est repris : aucun HTML venu d'ailleurs n'entre dans BLOG.
+
+use "../../application/services/import.ry" as imports
+use "../../../blog-content/domain/rules/slug.ry" as slugs
+
+fn texte_de(donnees nom) = match get(donnees nom)
+  Some(valeur) -> if type_of(valeur) == "Text" then valeur else ""
+  None -> ""
+end
+
+fn sans_balises(html)
+  resultat = replace_all(html "<[^>]*>" "")
+  for [entite signe] in [["&lt;" "<"] ["&gt;" ">"] ["&quot;" "\""] ["&#39;" "'"] ["&#8217;" "’"] ["&nbsp;" " "] ["&amp;" "&"]] do
+    resultat = replace(resultat entite signe)
+  end
+  trim(resultat)
+end
+
+fn bloc(morceau)
+  contenu = sans_balises(morceau)
+  match captures(morceau "<h([1-6])")
+    Some(trouve) -> match parse_int(trouve[1])
+      Ok(niveau) -> {id: uuid() type: "heading" level: niveau content: contenu}
+      Err(_) -> {id: uuid() type: "paragraph" content: contenu}
+    end
+    None -> {id: uuid() type: "paragraph" content: contenu}
+  end
+end
+
+fn document(html)
+  morceaux = split_by(html "</(p|h[1-6]|li|blockquote|pre|div|figure)>")
+  {schema_version: 1 type: "document" blocks: morceaux.map(bloc).filter(fn(b) = b.content != "")}
+end
+
+fn titre_sur(titre) = if trim(titre) == "" then "Sans titre" else take(trim(titre) 200)
+
+fn adresse_sure(adresse titre) = if adresse == "" then slugs.depuis(titre) else slugs.depuis(adresse)
+
+## Un contenu public sans date connue redevient un brouillon.
+fn etat(statut date) = if contains(["published" "scheduled"] statut) and date != "" then statut else "draft"
+
+fn article(titre adresse statut date html categories tags) = {
+  title: titre_sur(titre)
+  slug: adresse_sure(adresse titre)
+  status: etat(statut date)
+  publish_at: date
+  document: document(html)
+  categories: categories
+  tags: tags
+}
+
+fn page_de(titre adresse statut html) = {
+  title: titre_sur(titre)
+  slug: adresse_sure(adresse titre)
+  status: if statut == "published" then "published" else "draft"
+  document: document(html)
+}
+
+fn export(nom categories tags pages articles) = {
+  export_version: 1
+  name: nom
+  description: ""
+  categories: categories
+  tags: tags
+  pages: pages
+  articles: articles
+}
+
+fn article_ghost(billet tags liens)
+  siens = liens.filter(fn(l) = get(l "post_id") == get(billet "id")).map(fn(l) = get(l "tag_id"))
+  marques = tags.filter(fn(t) = contains(siens get(t "id"))).map(fn(t) = adresse_sure(texte_de(t "slug") texte_de(t "name")))
+  date = replace_all(texte_de(billet "published_at") "[.][0-9]+" "")
+  article(texte_de(billet "title") texte_de(billet "slug") texte_de(billet "status") date texte_de(billet "html") [] marques)
+end
+
+fn depuis_ghost(nom source)
+  bases = imports.champ(source "db" "List")?
+  base = ok_or(first(bases) {status: 422 error: "INVALID_PARAMETER"})?
+  donnees = imports.champ(base "data" "Record")?
+  contenus = imports.champ(donnees "posts" "List")?
+  tags = unwrap_or(get(donnees "tags") [])
+  liens = unwrap_or(get(donnees "posts_tags") [])
+  pages = contenus.filter(fn(c) = texte_de(c "type") == "page")
+  billets = contenus.filter(fn(c) = texte_de(c "type") != "page")
+  Ok(export(
+    nom
+    []
+    tags.map(fn(t) = {name: texte_de(t "name") slug: adresse_sure(texte_de(t "slug") texte_de(t "name"))})
+    pages.map(fn(c) = page_de(texte_de(c "title") texte_de(c "slug") texte_de(c "status") texte_de(c "html")))
+    billets.map(fn(c) = article_ghost(c tags liens))
+  ))
+end
+
+fn entre(texte debut fin)
+  apres = split(texte debut)
+  if len(apres) < 2 then return ""
+  avant = split(apres[1] fin)
+  avant[0]
+end
+
+fn statut_wordpress(statut) = match statut
+  "publish" -> "published"
+  "future" -> "scheduled"
+  _ -> "draft"
+end
+
+## Les classes d'un élément : `domaine` vaut `category` ou `post_tag`.
+fn classes_wordpress(element domaine)
+  trouvees = captures_all(element "<category domain=\"([^\"]*)\" nicename=\"([^\"]*)\">([^<]*)<")
+  trouvees.filter(fn(c) = c[1] == domaine).map(fn(c) = {name: sans_balises(c[3]) slug: adresse_sure(c[2] c[3])})
+end
+
+fn sans_doublons(classes)
+  gardees = []
+  for classe in classes do
+    connue = any(gardees fn(g) = g.slug == classe.slug)
+    gardees = if connue then gardees else gardees + [classe]
+  end
+  gardees
+end
+
+fn article_wordpress(element)
+  heure = entre(element "<wp:post_date_gmt>" "</wp:post_date_gmt>")
+  iso = replace(heure " " "T")
+  date = if heure == "" or starts_with(heure "0000") then "" else "{iso}Z"
+  article(
+    sans_balises(entre(element "<title>" "</title>"))
+    entre(element "<wp:post_name>" "</wp:post_name>")
+    statut_wordpress(entre(element "<wp:status>" "</wp:status>"))
+    date
+    entre(element "<content:encoded>" "</content:encoded>")
+    classes_wordpress(element "category").map(fn(c) = c.slug)
+    classes_wordpress(element "post_tag").map(fn(c) = c.slug)
+  )
+end
+
+fn page_wordpress(element) = page_de(
+  sans_balises(entre(element "<title>" "</title>"))
+  entre(element "<wp:post_name>" "</wp:post_name>")
+  statut_wordpress(entre(element "<wp:status>" "</wp:status>"))
+  entre(element "<content:encoded>" "</content:encoded>")
+)
+
+fn toutes_les_classes(elements domaine)
+  toutes = []
+  for element in elements do
+    toutes = toutes + classes_wordpress(element domaine)
+  end
+  sans_doublons(toutes)
+end
+
+fn depuis_wordpress(nom source)
+  propre = replace(replace(source "<![CDATA[" "") "]]>" "")
+  elements = drop(split(propre "<item>") 1)
+  if is_empty(elements) then return Err({status: 422 error: "INVALID_PARAMETER"})
+  sorte = fn(e) = entre(e "<wp:post_type>" "</wp:post_type>")
+  billets = elements.filter(fn(e) = sorte(e) == "post")
+  Ok(export(
+    nom
+    toutes_les_classes(billets "category")
+    toutes_les_classes(billets "post_tag")
+    elements.filter(fn(e) = sorte(e) == "page").map(page_wordpress)
+    billets.map(article_wordpress)
+  ))
+end

@@ -35,7 +35,8 @@ fn exporter(depots compte blog_id)
     export_version: 1
     name: carnet.name
     slug: carnet.slug
-    description: carnet.description
+    # FACILE garde un texte vide comme une absence de valeur.
+    description: if type_of(carnet.description) == "Text" then carnet.description else ""
     categories: classes(depots.categories blog_id.valeur)
     tags: classes(depots.tags blog_id.valeur)
     pages: depots.pages.pages_du_blog(blog_id.valeur).map(fn(f) = {title: f.title slug: f.slug status: f.status document: f.content})

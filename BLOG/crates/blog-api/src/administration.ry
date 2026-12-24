@@ -1,0 +1,28 @@
+# Les routes des administrateurs de l'installation.
+
+use "routes.ry" as base
+
+fn administrateur(req) = match req.user()
+  Some(compte) -> if compte.admin then Ok(compte.id) else Err({status: 403 error: "FORBIDDEN"})
+  None -> Err({status: 401 error: "UNAUTHENTICATED"})
+end
+
+fn tableau(depots req)
+  administrateur(req)?
+  json(depots.systeme.compter_contenus())
+end
+
+fn activite(depots req)
+  administrateur(req)?
+  json(depots.systeme.compter_activite())
+end
+
+fn traces(depots req)
+  administrateur(req)?
+  json({items: depots.journal.traces_recentes()})
+end
+
+fn ajouter(application depots) = application
+  |> on_get("/admin/dashboard" fn(req) = tableau(depots req))
+  |> on_get("/admin/statistics" fn(req) = activite(depots req))
+  |> on_get("/admin/audit" fn(req) = traces(depots req))

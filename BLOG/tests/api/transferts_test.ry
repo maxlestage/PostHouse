@@ -17,6 +17,7 @@ test "un blog exporté se retrouve dans un nouveau blog"
   export = client.get("/api/v1/blogs/{blog.id}/export")
   assert_eq(export.status 200)
   assert_eq(len(export.json.articles) 2)
+  assert_eq(export.json.description "")
   client.login("bob@example.com")
   cree = client.post("/api/v1/blogs/import" {json: {slug: "copie" export: export.json}})
   assert_eq(cree.status 201)

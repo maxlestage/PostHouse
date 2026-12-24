@@ -98,9 +98,23 @@ Images acceptées : PNG, JPEG, GIF et WebP, reconnues à leur contenu. Un média
 ## Prévu au cahier des charges, absent de cette version
 
 - `/auth/*` : la connexion passe par les pages de FACILE.
-- `/admin/*`.
+- `/admin/system/*` : les sauvegardes passent par la commande `blog backup`, qui arrête le serveur.
 - `POST /media/{id}/variants`.
-- Les canaux WebSocket `/ws/v1/*`.
+- Les canaux WebSocket `/ws/v1/editor`, `/ws/v1/admin/events` et `/ws/v1/jobs`.
+
+## Administration
+
+Pour les administrateurs de l'installation seulement.
+
+| Méthode | Route | Réponse |
+|---|---|---|
+| GET | `/admin/dashboard` | nombre de comptes, blogs, articles, commentaires |
+| GET | `/admin/statistics` | nombre de visites, réactions, signalements |
+| GET | `/admin/audit` | les 100 dernières écritures : compte, méthode, chemin, statut |
+
+## Notifications en direct
+
+`/ws/v1/notifications` (hors de `/api/v1`) envoie `{id, type, payload}` à chaque notification du compte connecté. Un visiteur est déconnecté avec le code `4401`.
 
 ## Export et import
 
@@ -108,5 +122,9 @@ Images acceptées : PNG, JPEG, GIF et WebP, reconnues à leur contenu. Un média
 |---|---|---|
 | GET | `/blogs/{id}/export` | |
 | POST | `/blogs/import` | `slug`, `export` (le document exporté) |
+| POST | `/blogs/import/ghost` | `slug`, `name`, `export` (l'objet JSON de Ghost) |
+| POST | `/blogs/import/wordpress` | `slug`, `name`, `export` (le texte XML de WordPress) |
+
+Depuis Ghost et WordPress, seuls les titres et les textes sont repris, avec les catégories, les tags, les dates et l'état. Les liens, la mise en forme et les images ne le sont pas.
 
 L'export contient le blog, ses catégories, ses tags, ses pages et ses articles. Il ne contient ni les fichiers des images, ni les commentaires, ni l'historique des versions. L'import crée un nouveau blog ; ses blocs image sont gardés, sans leur média.

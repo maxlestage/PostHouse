@@ -1,0 +1,24 @@
+# Qui a écrit quoi, et avec quel résultat. Ni le corps ni les paramètres de
+# la requête ne sont gardés : ils peuvent contenir un mot de passe.
+
+fn methode(req) = match req.method
+  :post -> Some("POST")
+  :put -> Some("PUT")
+  :patch -> Some("PATCH")
+  :delete -> Some("DELETE")
+  _ -> None
+end
+
+fn acteur(req) = match req.user()
+  Some(compte) -> compte.id
+  None -> None
+end
+
+fn noter(depots req next)
+  reponse = next(req)
+  match methode(req)
+    Some(nom) -> depots.journal.ajouter_trace({actor_id: acteur(req) method: nom path: req.path status: reponse.status})
+    None -> ()
+  end
+  reponse
+end

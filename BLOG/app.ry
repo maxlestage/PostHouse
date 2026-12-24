@@ -11,6 +11,7 @@ use "crates/blog-api/src/contenus.ry" as routes
 use "crates/blog-comments/adapters/nuage/commentaires.ry" as commentaires_nuage
 use "crates/blog-comments/adapters/nuage/signalements.ry" as signalements_nuage
 use "crates/blog-notifications/adapters/nuage/notifications.ry" as notifications_nuage
+use "crates/blog-notifications/src/canal.ry" as canal
 use "crates/blog-community/adapters/nuage/liens.ry" as liens_nuage
 use "crates/blog-api/src/communaute.ry" as communaute
 use "crates/blog-redirects/adapters/nuage/redirections.ry" as redirections_nuage
@@ -23,6 +24,9 @@ use "crates/blog-api/src/medias.ry" as medias
 use "crates/blog-themes/adapters/nuage/themes.ry" as themes_nuage
 use "crates/blog-api/src/themes.ry" as themes
 use "crates/blog-api/src/transferts.ry" as transferts
+use "crates/blog-audit/adapters/nuage/journal.ry" as journal_nuage
+use "crates/blog-audit/application/services/journal.ry" as journal
+use "crates/blog-api/src/administration.ry" as administration
 use "interfaces/public/pages.ry" as pages
 use "interfaces/public/recherche.ry" as page_recherche
 use "interfaces/public/commentaires.ry" as avis
@@ -46,6 +50,20 @@ depots = {
   stockage: disque.depot
   themes: themes_nuage.depot
   visites: visites_nuage.depot
+  journal: journal_nuage.depot
+  systeme: {
+    compter_contenus: fn() = {
+      users: db.count(auth.users)
+      blogs: db.count(blogs_nuage.blogs)
+      articles: db.count(articles_nuage.articles)
+      comments: db.count(commentaires_nuage.comments)
+    }
+    compter_activite: fn() = {
+      visits: db.count(visites_nuage.analytics_events)
+      reactions: db.count(liens_nuage.reactions)
+      reports: db.count(signalements_nuage.reports)
+    }
+  }
 }
 
 fn en_cas_d_erreur(req statut message) = if starts_with(req.path "/api/")
@@ -78,8 +96,10 @@ app("BLOG")
     medias_nuage.media_usage
     themes_nuage.blog_themes
     visites_nuage.analytics_events
+    journal_nuage.audit_logs
   ])
-  |> mount("/api/v1" transferts.ajouter(themes.ajouter(medias.ajouter(redirections.ajouter(communaute.ajouter(routes.api(depots) depots) depots) depots) depots) depots))
+  |> mount("/api/v1" administration.ajouter(transferts.ajouter(themes.ajouter(medias.ajouter(redirections.ajouter(communaute.ajouter(routes.api(depots) depots) depots) depots) depots) depots) depots))
+  |> on_ws("/ws/v1/notifications" canal.suivre {max_message: 1024})
   |> on_get("/" fn(req) = pages.accueil(depots req))
   |> on_get("/blog/:blog" fn(req) = pages.blog(depots req))
   |> on_get("/blog/:blog/:article" fn(req) = pages.billet(depots req))
@@ -109,3 +129,4 @@ app("BLOG")
   |> health()
   |> on_error(en_cas_d_erreur)
   |> middleware(mw.shield())
+  |> middleware(fn(req next) = journal.noter(depots req next))
