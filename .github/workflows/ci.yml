@@ -23,6 +23,12 @@ jobs:
           export PATH="$HOME/.local/bin:$PATH"
           rythme install facile
           facile version
+      - name: FACILE est le seul framework HTTP
+        run: |
+          if grep -rniE 'paquets|axum|actix' app.ry crates client interfaces scripts tests; then
+            echo "Un autre framework HTTP est cité dans le code de BLOG." >&2
+            exit 1
+          fi
       - name: Analyse statique
         run: facile check .
       - name: Tests

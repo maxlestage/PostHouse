@@ -90,12 +90,25 @@ fn classe(depots rayon req)
   ])
 end
 
+fn derniers_articles(depots carnet)
+  billets = depots.articles.articles_publics(carnet.id contenu.maintenant())
+  liste_ou(billets.map(fn(b) = li(a({href: "/blog/{carnet.slug}/{b.slug}"} b.title))) "Aucun article publié.")
+end
+
+## Une section de page, ou un bloc ordinaire.
+fn vue_section(depots carnet bloc) = match bloc.type
+  "hero" -> h("section" {class: "hero"} [h2(bloc.content) p(bloc.text)])
+  "testimonial" -> h("figure" [blockquote(p(bloc.content)) h("figcaption" bloc.author)])
+  "recent_articles" -> h("section" [h2(bloc.content) derniers_articles(depots carnet)])
+  _ -> documents.vue_bloc(bloc)
+end
+
 ## Une page personnalisée publiée.
 fn libre(depots req)
   trouve = ok_or(depots.blogs.blog_par_adresse(req.params.blog) :not_found)?
   feuille = ok_or(depots.pages.page_publique(trouve.id req.params.page) :not_found)?
   cadre_blog(depots trouve {title: feuille.title url: "/blog/{trouve.slug}/page/{feuille.slug}"} [
-    article([h1(feuille.title) documents.vue(feuille.content)])
+    article([h1(feuille.title) feuille.content.blocks.map(fn(b) = vue_section(depots trouve b))])
     p(a({href: "/blog/{trouve.slug}"} trouve.name))
   ])
 end

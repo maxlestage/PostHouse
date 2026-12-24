@@ -1,0 +1,39 @@
+# La comparaison de versions : blocs ajoutés, retirés, changés, et droits.
+
+fn document(blocs) = {schema_version: 1 type: "document" blocks: blocs}
+
+fn texte(id contenu) = {id: id type: "paragraph" content: contenu}
+
+fn article_modifie()
+  client.login("ada@example.com")
+  blog = client.post("/api/v1/blogs" {json: {name: "Journal" slug: "journal"}}).json
+  premier = document([texte("a" "Un") texte("b" "Deux") texte("c" "Trois")])
+  billet = client.post("/api/v1/blogs/{blog.id}/articles" {json: {title: "Sommet" document: premier}}).json
+  second = document([texte("a" "Un") texte("b" "Deux bis") texte("d" "Quatre")])
+  modifie = client.patch("/api/v1/articles/{billet.id}" {json: {revision: 1 title: "Le sommet" document: second}})
+  assert_eq(modifie.status 200)
+  billet
+end
+
+test "deux versions se comparent bloc par bloc"
+  billet = article_modifie()
+  resultat = client.get("/api/v1/articles/{billet.id}/compare?from=1&to=2")
+  assert_eq(resultat.status 200)
+  assert(resultat.json.title_changed "le titre a changé")
+  assert_eq(resultat.json.added ["d"])
+  assert_eq(resultat.json.removed ["c"])
+  assert_eq(resultat.json.changed ["b"])
+end
+
+test "une version absente ou un numéro invalide est refusé"
+  billet = article_modifie()
+  assert_eq(client.get("/api/v1/articles/{billet.id}/compare?from=1&to=9").status 404)
+  assert_eq(client.get("/api/v1/articles/{billet.id}/compare?from=un&to=2").status 422)
+  assert_eq(client.get("/api/v1/articles/{billet.id}/compare?from=1").status 422)
+end
+
+test "un autre compte ne compare rien"
+  billet = article_modifie()
+  client.login("mallory@example.com")
+  assert_eq(client.get("/api/v1/articles/{billet.id}/compare?from=1&to=2").status 404)
+end

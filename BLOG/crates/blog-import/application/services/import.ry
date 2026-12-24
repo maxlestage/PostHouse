@@ -18,7 +18,8 @@ end
 
 ## Les images viennent d'une autre médiathèque : leur bloc reste, sans média.
 fn sans_medias(document)
-  valide = documents.valider(document)?
+  # Un article est vérifié de nouveau, sans les sections, à sa création.
+  valide = documents.valider_page(document)?
   Ok({..valide blocks: valide.blocks.map(fn(b) = if b.type == "image" then {..b media_id: ""} else b)})
 end
 

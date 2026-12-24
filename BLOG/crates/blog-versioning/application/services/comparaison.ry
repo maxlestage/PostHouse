@@ -1,0 +1,27 @@
+# La comparaison de deux versions d'un article, bloc par bloc.
+
+use "../../../blog-content/application/services/articles.ry" as articles
+
+fn numeros(blocs) = blocs.map(fn(b) = b.id)
+
+fn ecart(avant apres)
+  anciens = numeros(avant.document.blocks)
+  nouveaux = numeros(apres.document.blocks)
+  gardes = apres.document.blocks.filter(fn(b) = contains(anciens b.id))
+  changes = gardes.filter(fn(b) = not any(avant.document.blocks fn(a) = a == b))
+  {
+    title_changed: avant.title != apres.title
+    added: nouveaux.filter(fn(id) = not contains(anciens id))
+    removed: anciens.filter(fn(id) = not contains(nouveaux id))
+    changed: numeros(changes)
+  }
+end
+
+## Lire l'historique vérifie les droits : qui ne le voit pas ne compare rien.
+fn comparer(depots utilisateur_id article_id de vers)
+  articles.versions(depots utilisateur_id article_id)?
+  absente = {status: 404 error: "VERSION_NOT_FOUND"}
+  avant = ok_or(depots.articles.version_numero(article_id.valeur de) absente)?
+  apres = ok_or(depots.articles.version_numero(article_id.valeur vers) absente)?
+  Ok(ecart(avant.snapshot apres.snapshot))
+end

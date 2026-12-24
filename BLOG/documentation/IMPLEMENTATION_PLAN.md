@@ -1,6 +1,6 @@
 # Plan d'implémentation
 
-Une tâche est terminée quand ses tests passent en CI. « Écrit » veut dire : code et tests rédigés, à valider par la CI.
+Une tâche est terminée quand ses tests passent en CI. « Écrit » veut dire : code et tests rédigés, et exécutés par la CI.
 
 ## Phases 1 à 3, première tranche
 
@@ -20,19 +20,18 @@ Une tâche est terminée quand ses tests passent en CI. « Écrit » veut dire :
 
 | Tâche | Fichiers à créer | Dépend de | Validation |
 |---|---|---|---|
-| Moteur HTTP PAQUETS dans FACILE | dépôt Facile, `src/server` | accès à PAQUETS | la suite de tests de FACILE passe sur PAQUETS |
 | Connexion JSON, codes de récupération | dépôt Facile, `src/auth` | rien | tests de force brute et de révocation |
-| Journaux et audit | `crates/blog-audit/` | identifiants | aucun secret dans une ligne de journal |
-| Pages, catégories, tags (écrit, à valider par la CI) | `crates/blog-pages/`, `blog-categories/`, `blog-tags/`, `blog-application/src/classement.ry`, `blog-database-nuage/src/classement.ry` | content, permissions | `tests/api/classement_test.ry` : isolation par blog |
-| Éditeur visuel (écrit, à valider par la CI ; reste l'édition collaborative) | `client/editeur.ry`, `assets/editeur.js`, `interfaces/administration/studio.ry` | content | `tests/unit/editeur_test.ry`, `tests/integration/studio_test.ry` |
-| Médias (écrit, à valider par la CI ; restent les dossiers et les variantes) | `crates/blog-media/`, `blog-storage/` ; `blog-images/` à créer | content, permissions | `tests/api/medias_test.ry` : SVG et types falsifiés refusés |
-| Thèmes (quatre thèmes écrits, à valider par la CI ; restent l'installation de thèmes, les modèles et le constructeur) | `crates/blog-themes/`, `themes/` | tenancy | `tests/api/themes_test.ry` : un thème inconnu est refusé |
-| Communauté (commentaires, réactions, favoris, abonnements écrits, à valider par la CI ; restent signalements et notifications) | `crates/blog-comments/`, `blog-community/` | content, permissions | `tests/api/communaute_test.ry`, `tests/integration/commentaires_test.ry` |
-| Recherche et SEO (écrit, à valider par la CI ; restent les traductions et les recommandations) | `crates/blog-search/`, `blog-seo/`, `blog-redirects/` | content | `tests/integration/recherche_test.ry`, `tests/integration/seo_test.ry` |
-| Statistiques de visites (écrit, à valider par la CI) | `crates/blog-analytics/` | content, permissions | `tests/integration/statistiques_test.ry` |
+| Journal d'audit (écrit ; restent les journaux d'application et de sécurité séparés) | `crates/blog-audit/` | identifiants | `tests/api/administration_test.ry` : le contenu envoyé n'est pas journalisé |
+| Pages, catégories, tags (écrit) | `crates/blog-pages/`, `blog-categories/`, `blog-tags/`, `blog-application/src/classement.ry`, `blog-database-nuage/src/classement.ry` | content, permissions | `tests/api/classement_test.ry` : isolation par blog |
+| Éditeur visuel (écrit ; reste l'édition collaborative) | `client/editeur.ry`, `assets/editeur.js`, `interfaces/administration/studio.ry` | content | `tests/unit/editeur_test.ry`, `tests/integration/studio_test.ry` |
+| Médias (écrit ; restent les dossiers et les variantes) | `crates/blog-media/`, `blog-storage/` ; `blog-images/` à créer | content, permissions | `tests/api/medias_test.ry` : SVG et types falsifiés refusés |
+| Thèmes (quatre thèmes écrits ; restent l'installation de thèmes, les modèles et le constructeur) | `crates/blog-themes/`, `themes/` | tenancy | `tests/api/themes_test.ry` : un thème inconnu est refusé |
+| Communauté (commentaires, réactions, favoris, abonnements, signalements et notifications internes écrits ; restent les notifications par e-mail) | `crates/blog-comments/`, `blog-community/` | content, permissions | `tests/api/communaute_test.ry`, `tests/integration/commentaires_test.ry` |
+| Recherche et SEO (écrit ; restent les traductions et les recommandations) | `crates/blog-search/`, `blog-seo/`, `blog-redirects/` | content | `tests/integration/recherche_test.ry`, `tests/integration/seo_test.ry` |
+| Statistiques de visites (écrit) | `crates/blog-analytics/` | content, permissions | `tests/integration/statistiques_test.ry` |
 | Newsletter, monétisation | crates du même nom | SMTP dans l'écosystème | désinscription, consentement |
 | Extensions | `crates/blog-extensions/` | isolation de processus | une extension ne dépasse pas ses permissions |
-| Installation, sauvegarde, restauration, mise à jour (écrit, à valider par la CI) | `scripts/install.sh`, `scripts/blog`, `scripts/blog.service` | rien | étape d'installation de la CI |
+| Installation, sauvegarde, restauration, mise à jour (écrit) | `scripts/install.sh`, `scripts/blog`, `scripts/blog.service` | rien | étape d'installation de la CI |
 | Exploitation, suite | `blog-worker`, supervision, sauvegarde incrémentale, export d'un blog | modules précédents | restauration d'un seul blog |
 | Version 1.0 | documentation, audits | tout | les 18 critères du cahier des charges |
 
@@ -42,7 +41,6 @@ Ce tableau est la cible de départ. Pour un module marqué « écrit » plus hau
 
 | Module | Interface |
 |---|---|
-| FACILE, moteur HTTP | inchangée pour les applications : seul `src/server` est remplacé |
 | FACILE, comptes | vérifier un mot de passe, ouvrir une session, créer et consommer un code de récupération ; noms à fixer dans le dépôt Facile |
 | `blog-audit` | `noter(depots evenement)`, `lister(depots moi curseur taille)` |
 | `blog-pages` | `creer`, `modifier`, `publier`, `supprimer` |

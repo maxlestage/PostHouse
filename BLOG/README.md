@@ -4,7 +4,7 @@
 
 Ultimate Self-Hosted Blogging Platform, écrite en RYTHME avec FACILE et NUAGE.
 
-État : en construction. Voir l'[audit de l'écosystème](documentation/AUDIT.md), dont le point bloquant sur PAQUETS, et le [plan d'implémentation](documentation/IMPLEMENTATION_PLAN.md).
+État : en construction. Voir l'[audit de l'écosystème](documentation/AUDIT.md) et le [plan d'implémentation](documentation/IMPLEMENTATION_PLAN.md).
 
 Pour installer BLOG sur un serveur, voir [DEPLOYMENT.md](DEPLOYMENT.md). Les changements sont dans [CHANGELOG.md](CHANGELOG.md).
 

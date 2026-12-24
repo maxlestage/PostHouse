@@ -98,7 +98,7 @@ Images acceptées : PNG, JPEG, GIF et WebP, reconnues à leur contenu. Un média
 ## Prévu au cahier des charges, absent de cette version
 
 - `/auth/*` : la connexion passe par les pages de FACILE.
-- `/admin/system/*` : les sauvegardes passent par la commande `blog backup`, qui arrête le serveur.
+- `/admin/system/jobs`, `/admin/system/backups` et `/admin/system/restore` : les sauvegardes passent par la commande `blog backup`, qui arrête le serveur.
 - `POST /media/{id}/variants`.
 - Les canaux WebSocket `/ws/v1/editor`, `/ws/v1/admin/events` et `/ws/v1/jobs`.
 
@@ -110,6 +110,7 @@ Pour les administrateurs de l'installation seulement.
 |---|---|---|
 | GET | `/admin/dashboard` | nombre de comptes, blogs, articles, commentaires |
 | GET | `/admin/statistics` | nombre de visites, réactions, signalements |
+| GET | `/admin/system/health` | le serveur et la base répondent ; `GET /health`, hors de l'API, donne le type de base |
 | GET | `/admin/audit` | les 100 dernières écritures : compte, méthode, chemin, statut |
 
 ## Notifications en direct
@@ -128,3 +129,21 @@ Pour les administrateurs de l'installation seulement.
 Depuis Ghost et WordPress, seuls les titres et les textes sont repris, avec les catégories, les tags, les dates et l'état. Les liens, la mise en forme et les images ne le sont pas.
 
 L'export contient le blog, ses catégories, ses tags, ses pages et ses articles. Il ne contient ni les fichiers des images, ni les commentaires, ni l'historique des versions. L'import crée un nouveau blog ; ses blocs image sont gardés, sans leur média.
+
+## OpenAPI
+
+`GET /api/openapi.json` (hors de `/api/v1`) donne la liste des routes au format OpenAPI 3.1.
+
+## Sections d'une page
+
+En plus des blocs d'un article, le document d'une page accepte trois sections. Chacune a un `id`.
+
+| `type` | Champs |
+|---|---|
+| `hero` | `content` (titre), `text` |
+| `testimonial` | `content`, `author` |
+| `recent_articles` | `content` (titre) |
+
+## Comparer deux versions
+
+`GET /articles/{id}/compare?from=1&to=2` donne `title_changed`, et les identifiants des blocs `added`, `removed` et `changed`.

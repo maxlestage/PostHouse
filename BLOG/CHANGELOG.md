@@ -11,6 +11,9 @@ Développement en cours : aucune version n'a encore été publiée.
 - Pages personnalisées, catégories et tags.
 - Studio et éditeur par blocs, avec sauvegarde automatique, historique et images.
 - Images : dépôt, droits, usages.
+- Comparaison de deux versions d'un article.
+- Sections de page : bannière, témoignage, articles récents.
+- Description OpenAPI de l'API et état du système pour les administrateurs.
 - Quatre thèmes et une palette de couleurs, choisis pour chaque blog.
 - Export d'un blog en JSON, et import dans un nouveau blog.
 - Import des textes de Ghost et de WordPress.
