@@ -1,0 +1,14 @@
+# Les statistiques d'un blog, pour les membres qui publient.
+
+use "../../../blog-permissions/domain/rules/roles.ry" as roles
+
+fn bilan(depots compte blog_id heure)
+  absent = {status: 404 error: "BLOG_NOT_FOUND"}
+  role = ok_or(depots.blogs.role_de(blog_id.valeur compte) absent)?
+  if not roles.autorise?(role "article.publish") then return Err({status: 403 error: "FORBIDDEN"})
+  lignes = depots.articles.articles_publics(blog_id.valeur heure).map(fn(b) = {
+    titre: b.title
+    vues: depots.visites.visites_article(blog_id.valeur b.id)
+  })
+  Ok({total: depots.visites.total_visites(blog_id.valeur) articles: reverse(sort_by(lignes fn(l) = l.vues))})
+end

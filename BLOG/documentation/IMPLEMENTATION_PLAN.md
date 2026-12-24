@@ -24,19 +24,21 @@ Une tâche est terminée quand ses tests passent en CI. « Écrit » veut dire :
 | Connexion JSON, codes de récupération | dépôt Facile, `src/auth` | rien | tests de force brute et de révocation |
 | Journaux et audit | `crates/blog-audit/` | identifiants | aucun secret dans une ligne de journal |
 | Pages, catégories, tags (écrit, à valider par la CI) | `crates/blog-pages/`, `blog-categories/`, `blog-tags/`, `blog-application/src/classement.ry`, `blog-database-nuage/src/classement.ry` | content, permissions | `tests/api/classement_test.ry` : isolation par blog |
-| Éditeur visuel | `interfaces/editor/`, `crates/blog-editor/` | content | sauvegarde automatique, conflit entre onglets |
-| Médias | `crates/blog-media/`, `blog-storage/`, `blog-images/` | tenancy | SVG et types falsifiés refusés |
-| Thèmes et constructeur | `crates/blog-themes/`, `themes/` | content | un thème invalide n'est pas activé |
-| Communauté | `crates/blog-comments/` et voisins | content | modération, signalements |
-| Recherche et SEO | `crates/blog-search/`, `blog-seo/` | content | aucun contenu privé trouvé |
-| Newsletter, analytics, monétisation | crates du même nom | SMTP dans l'écosystème | désinscription, consentement |
+| Éditeur visuel (écrit, à valider par la CI ; reste l'édition collaborative) | `client/editeur.ry`, `assets/editeur.js`, `interfaces/administration/studio.ry` | content | `tests/unit/editeur_test.ry`, `tests/integration/studio_test.ry` |
+| Médias (écrit, à valider par la CI ; restent les dossiers et les variantes) | `crates/blog-media/`, `blog-storage/` ; `blog-images/` à créer | content, permissions | `tests/api/medias_test.ry` : SVG et types falsifiés refusés |
+| Thèmes (quatre thèmes écrits, à valider par la CI ; restent l'installation de thèmes, les modèles et le constructeur) | `crates/blog-themes/`, `themes/` | tenancy | `tests/api/themes_test.ry` : un thème inconnu est refusé |
+| Communauté (commentaires, réactions, favoris, abonnements écrits, à valider par la CI ; restent signalements et notifications) | `crates/blog-comments/`, `blog-community/` | content, permissions | `tests/api/communaute_test.ry`, `tests/integration/commentaires_test.ry` |
+| Recherche et SEO (écrit, à valider par la CI ; restent les traductions et les recommandations) | `crates/blog-search/`, `blog-seo/`, `blog-redirects/` | content | `tests/integration/recherche_test.ry`, `tests/integration/seo_test.ry` |
+| Statistiques de visites (écrit, à valider par la CI) | `crates/blog-analytics/` | content, permissions | `tests/integration/statistiques_test.ry` |
+| Newsletter, monétisation | crates du même nom | SMTP dans l'écosystème | désinscription, consentement |
 | Extensions | `crates/blog-extensions/` | isolation de processus | une extension ne dépasse pas ses permissions |
-| Exploitation | `blogd`, `blog-worker`, `blog-cli`, `blog-backup` | modules précédents | installation, sauvegarde puis restauration |
+| Installation, sauvegarde, restauration, mise à jour (écrit, à valider par la CI) | `scripts/install.sh`, `scripts/blog`, `scripts/blog.service` | rien | étape d'installation de la CI |
+| Exploitation, suite | `blog-worker`, supervision, sauvegarde incrémentale, export d'un blog | modules précédents | restauration d'un seul blog |
 | Version 1.0 | documentation, audits | tout | les 18 critères du cahier des charges |
 
 ### Interfaces publiques cibles
 
-Ces fonctions n'existent pas encore. `depots` porte les dépôts de données et `moi` l'identifiant de l'utilisateur ; chaque fonction renvoie `Ok(...)` ou `Err({status error})`.
+Ce tableau est la cible de départ. Pour un module marqué « écrit » plus haut, le code fait foi : ses noms peuvent différer. `depots` porte les dépôts de données et `moi` l'identifiant de l'utilisateur ; chaque fonction renvoie `Ok(...)` ou `Err({status error})`.
 
 | Module | Interface |
 |---|---|

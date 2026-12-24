@@ -37,6 +37,13 @@ end
 
 fn complet(depots billet) = {..billet document: unwrap_or(depots.articles.contenu_de(billet.id) documents.vide())}
 
+## Un article ne montre que des médias de son blog.
+fn verifier_medias(depots blog_id document)
+  voulus = documents.medias_de(document)
+  connus = depots.medias.medias_parmi(blog_id voulus)
+  if all(voulus fn(id) = contains(connus id)) then Ok(connus) else Err({status: 422 error: "MEDIA_NOT_FOUND"})
+end
+
 fn lister(depots utilisateur_id blog_id curseur taille)
   role_sur(depots utilisateur_id blog_id.valeur "article.create")?
   Ok(depots.articles.page_articles(blog_id.valeur curseur taille))
@@ -45,12 +52,14 @@ end
 fn creer(depots utilisateur_id blog_id donnees)
   role_sur(depots utilisateur_id blog_id.valeur "article.create")?
   document = documents.valider(donnees.document)?
+  montres = verifier_medias(depots blog_id.valeur document)?
   billet = depots.articles.ajouter_article({
     blog_id: blog_id.valeur
     author_id: utilisateur_id
     title: donnees.title
     slug: slugs.depuis(donnees.slug)
   } document)?
+  depots.medias.noter_usages("article" billet.id montres)?
   Ok(complet(depots billet))
 end
 
@@ -62,20 +71,35 @@ fn consulter(depots utilisateur_id article_id)
   end
 end
 
+## L'ancienne adresse d'un article publié mène à la nouvelle. Celle d'un
+## brouillon n'est pas gardée : elle dirait au public où il se trouve.
+fn suivre_adresse(depots avant apres)
+  if avant.slug == apres.slug then return Ok(())
+  # Un article programmé est public dès que son heure est passée.
+  match depots.articles.article_public_du_blog(apres.blog_id apres.id maintenant())
+    Some(_) -> depots.redirections.poser_redirection(avant.blog_id avant.slug apres.slug 301)
+    None -> Ok(())
+  end
+end
+
 fn modifier(depots utilisateur_id article_id revision changements)
   billet = acces(depots utilisateur_id article_id "article.update")?
   ancien = complet(depots billet)
   document = documents.valider(unwrap_or(get(changements "document") ancien.document))?
+  montres = verifier_medias(depots billet.blog_id document)?
   champs = {
     title: unwrap_or(get(changements "title") billet.title)
     slug: slugs.depuis(unwrap_or(get(changements "slug") billet.slug))
   }
   modifie = depots.articles.ecrire_revision(billet.id revision champs document utilisateur_id)?
+  depots.medias.noter_usages("article" billet.id montres)?
+  suivre_adresse(depots billet modifie)?
   Ok(complet(depots modifie))
 end
 
 fn supprimer(depots utilisateur_id article_id)
   billet = acces(depots utilisateur_id article_id "article.delete")?
+  depots.medias.noter_usages("article" billet.id [])?
   depots.articles.effacer_article(billet.id maintenant())
 end
 
@@ -105,6 +129,9 @@ fn restaurer(depots utilisateur_id article_id numero)
   billet = acces(depots utilisateur_id article_id "article.update")?
   ancienne = ok_or(depots.articles.version_numero(billet.id numero) {status: 404 error: "VERSION_NOT_FOUND"})?
   modifie = depots.articles.ecrire_revision(billet.id billet.revision {title: ancienne.snapshot.title} ancienne.snapshot.document utilisateur_id)?
+  # Un média supprimé depuis cette version ne bloque pas sa restauration.
+  montres = depots.medias.medias_parmi(billet.blog_id documents.medias_de(ancienne.snapshot.document))
+  depots.medias.noter_usages("article" billet.id montres)?
   Ok(complet(depots modifie))
 end
 

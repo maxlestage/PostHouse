@@ -1,0 +1,43 @@
+# Les règles de l'éditeur, sans navigateur.
+
+use "../../client/editeur.ry" as editeur
+
+blocs = [
+  {id: "a" type: "paragraph" content: "Un"}
+  {id: "b" type: "paragraph" content: "Deux"}
+  {id: "c" type: "paragraph" content: "Trois"}
+]
+
+fn ordre(liste) = liste.map(fn(b) = b.id)
+
+test "un bloc se déplace sans sortir du document"
+  assert_eq(ordre(editeur.deplacer(blocs "a" 2)) ["b" "c" "a"])
+  assert_eq(ordre(editeur.deplacer(blocs "c" 0)) ["c" "a" "b"])
+  assert_eq(ordre(editeur.deplacer(blocs "b" 9)) ["a" "c" "b"])
+  avant = 0 - 1
+  assert_eq(ordre(editeur.deplacer(blocs "a" avant)) ["a" "b" "c"])
+  assert_eq(ordre(editeur.deplacer(blocs "absent" 0)) ["a" "b" "c"])
+end
+
+test "un nouvel identifiant n'est jamais déjà pris"
+  assert_eq(editeur.id_libre([{id: "n1"} {id: "n2"}] 1) "n3")
+end
+
+test "un bloc qui devient un titre reçoit un niveau"
+  assert_eq(editeur.nouveau("a" "heading" "x").level 2)
+  assert_eq(get(editeur.nouveau("a" "quote" "x") "level") None)
+  assert_eq(editeur.niveau("9") 6)
+  assert_eq(editeur.niveau("abc") 2)
+end
+
+test "un bloc image attend son média"
+  bloc = editeur.nouveau("a" "image" "Légende")
+  assert_eq(bloc.media_id "")
+  assert_eq(bloc.content "Légende")
+end
+
+test "seul un conflit de révision est un conflit"
+  assert(editeur.conflit?({code: "REVISION_CONFLICT" message: "x"}) "le code de l'API")
+  assert(not editeur.conflit?({code: "FORBIDDEN" message: "x"}) "un autre refus")
+  assert(not editeur.conflit?("réseau coupé") "une panne du réseau")
+end

@@ -1,0 +1,27 @@
+# Les routes de l'export et de l'import d'un blog.
+
+use "routes.ry" as base
+use "../../blog-identifiers/src/lib.ry" as ids
+use "../../blog-export/application/services/export.ry" as exports
+use "../../blog-import/application/services/import.ry" as imports
+
+fn sortir(depots req)
+  moi = base.utilisateur(req)?
+  id = ids.blog_id(req.params.id)?
+  document = exports.exporter(depots moi id)?
+  json(document)
+end
+
+fn entrer(depots req)
+  moi = base.utilisateur(req)?
+  donnees = base.corps(req ["slug" "export"])?
+  adresse = base.de_sorte(donnees "slug" "Text")?
+  if not matches(adresse "[a-z0-9]+(-[a-z0-9]+)*") then return base.invalide()
+  contenu = base.de_sorte(donnees "export" "Record")?
+  cree = imports.importer(depots moi adresse contenu)?
+  json(cree 201)
+end
+
+fn ajouter(application depots) = application
+  |> on_get("/blogs/:id/export" fn(req) = sortir(depots req))
+  |> on_post("/blogs/import" fn(req) = entrer(depots req))

@@ -1,0 +1,52 @@
+# Réactions, favoris et abonnements : un lien au plus par personne et par
+# cible, si bien que répéter une demande ne change rien.
+
+reactions = model("reactions" {
+  article: belongs_to("articles" {on_delete: :cascade})
+  user: belongs_to("users" {on_delete: :cascade})
+  type: field(:text {required: true one_of: ["like" "love" "insightful"]})
+} {id: :uuid unique: [[:article :user]]})
+
+bookmarks = model("bookmarks" {
+  user: belongs_to("users" {on_delete: :cascade})
+  article: belongs_to("articles" {on_delete: :cascade})
+} {id: :uuid unique: [[:user :article]]})
+
+follows = model("follows" {
+  follower: belongs_to("users" {on_delete: :cascade})
+  followed: belongs_to("users" {on_delete: :cascade})
+} {id: :uuid unique: [[:follower :followed]]})
+
+fn reagir(article_id compte sorte)
+  existante = reactions |> where(:article_id article_id) |> where(:user_id compte) |> db.first
+  match existante
+    Some(ligne) -> db.update(reactions ligne.id {type: sorte})
+    None -> db.insert(reactions {article_id: article_id user_id: compte type: sorte})
+  end
+end
+
+fn garder(compte article_id)
+  existant = bookmarks |> where(:user_id compte) |> where(:article_id article_id) |> db.first
+  match existant
+    Some(ligne) -> Ok(ligne)
+    None -> db.insert(bookmarks {user_id: compte article_id: article_id})
+  end
+end
+
+fn suivre(compte auteur_id)
+  existant = follows |> where(:follower_id compte) |> where(:followed_id auteur_id) |> db.first
+  match existant
+    Some(ligne) -> Ok(ligne)
+    None -> db.insert(follows {follower_id: compte followed_id: auteur_id})
+  end
+end
+
+depot = {
+  poser_reaction: reagir
+  oter_reaction: fn(article_id compte) = db.delete_where(reactions |> where(:article_id article_id) |> where(:user_id compte))
+  poser_favori: garder
+  oter_favori: fn(compte article_id) = db.delete_where(bookmarks |> where(:user_id compte) |> where(:article_id article_id))
+  compte_existe: fn(id) = db.find(auth.users id) != None
+  poser_abonnement: suivre
+  oter_abonnement: fn(compte auteur_id) = db.delete_where(follows |> where(:follower_id compte) |> where(:followed_id auteur_id))
+}

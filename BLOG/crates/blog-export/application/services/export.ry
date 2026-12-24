@@ -1,0 +1,44 @@
+# L'export d'un blog : un document JSON lisible sans BLOG.
+
+use "../../../blog-tenancy/application/services/blogs.ry" as blogs
+use "../../../blog-content/domain/rules/document.ry" as documents
+
+fn adresses(rayon blog_id article_id)
+  choisis = rayon.classes_d_article(article_id)
+  rayon.classes_du_blog(blog_id).filter(fn(c) = contains(choisis c.id)).map(fn(c) = c.slug)
+end
+
+fn fiche_article(depots billet)
+  base = {
+    title: billet.title
+    slug: billet.slug
+    status: billet.status
+    document: unwrap_or(depots.articles.contenu_de(billet.id) documents.vide())
+    categories: adresses(depots.categories billet.blog_id billet.id)
+    tags: adresses(depots.tags billet.blog_id billet.id)
+  }
+  if billet.status == "draft" then base else {..base publish_at: billet.publish_at}
+end
+
+fn classes(rayon blog_id) = rayon.classes_du_blog(blog_id).map(fn(c) = {name: c.name slug: c.slug})
+
+## Les articles du blog, sans ceux qui sont supprimés.
+fn billets_du_blog(depots blog_id)
+  trouves = depots.articles.numeros_du_blog(blog_id).map(fn(id) = depots.articles.article_par_id(id))
+  trouves.filter(fn(t) = t != None).map(unwrap)
+end
+
+fn exporter(depots compte blog_id)
+  blogs.exiger(depots.blogs compte blog_id "blog.update")?
+  carnet = ok_or(depots.blogs.blog_par_id(blog_id.valeur) {status: 404 error: "BLOG_NOT_FOUND"})?
+  Ok({
+    export_version: 1
+    name: carnet.name
+    slug: carnet.slug
+    description: carnet.description
+    categories: classes(depots.categories blog_id.valeur)
+    tags: classes(depots.tags blog_id.valeur)
+    pages: depots.pages.pages_du_blog(blog_id.valeur).map(fn(f) = {title: f.title slug: f.slug status: f.status document: f.content})
+    articles: billets_du_blog(depots blog_id.valeur).map(fn(b) = fiche_article(depots b))
+  })
+end

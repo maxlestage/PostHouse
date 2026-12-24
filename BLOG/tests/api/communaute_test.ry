@@ -1,0 +1,80 @@
+# Commentaires, modération, réactions, favoris et abonnements.
+
+fn article_publie()
+  client.login("ada@example.com")
+  blog = client.post("/api/v1/blogs" {json: {name: "Journal" slug: "journal"}}).json
+  billet = client.post("/api/v1/blogs/{blog.id}/articles" {json: {title: "Un"}}).json
+  assert_eq(client.post("/api/v1/articles/{billet.id}/publish").status 200)
+  "/api/v1/articles/{billet.id}"
+end
+
+test "un commentaire attend la modération avant d'être public"
+  route = article_publie()
+  client.login("bob@example.com")
+  ecrit = client.post("{route}/comments" {json: {content: "Bravo"}})
+  assert_eq(ecrit.status 201)
+  assert_eq(ecrit.json.status "pending")
+  assert_eq(client.get("{route}/comments").json.items [])
+  assert_eq(client.post("/api/v1/comments/{ecrit.json.id}/moderate" {json: {status: "approved"}}).status 404)
+  client.login("ada@example.com")
+  assert_eq(len(client.get("{route}/comments").json.items) 1)
+  assert_eq(client.post("/api/v1/comments/{ecrit.json.id}/moderate" {json: {status: "approved"}}).status 200)
+  client.logout()
+  assert_eq(len(client.get("{route}/comments").json.items) 1)
+end
+
+test "un visiteur ne commente pas, et un brouillon n'est pas commentable"
+  route = article_publie()
+  assert_eq(client.post("{route}/unpublish").status 200)
+  assert_eq(client.post("{route}/comments" {json: {content: "Trop tôt"}}).status 404)
+  assert_eq(client.get("{route}/comments").status 404)
+  client.logout()
+  assert_eq(client.post("{route}/comments" {json: {content: "Anonyme"}}).status 401)
+end
+
+test "seul l'auteur corrige son commentaire, qui repasse en modération"
+  route = article_publie()
+  ecrit = client.post("{route}/comments" {json: {content: "Note"}}).json
+  assert_eq(ecrit.status "approved")
+  client.login("bob@example.com")
+  assert_eq(client.patch("/api/v1/comments/{ecrit.id}" {json: {content: "Volé"}}).status 404)
+  assert_eq(client.delete("/api/v1/comments/{ecrit.id}").status 404)
+  client.login("ada@example.com")
+  assert_eq(client.patch("/api/v1/comments/{ecrit.id}" {json: {content: "Mieux"}}).json.status "pending")
+  assert_eq(client.delete("/api/v1/comments/{ecrit.id}").status 204)
+  assert_eq(client.delete("/api/v1/comments/{ecrit.id}").status 404)
+end
+
+test "une réponse reste sur le même article"
+  route = article_publie()
+  parent = client.post("{route}/comments" {json: {content: "Question"}}).json
+  reponse = client.post("{route}/comments" {json: {content: "Réponse" parent_id: parent.id}})
+  assert_eq(reponse.status 201)
+  assert_eq(reponse.json.parent_id parent.id)
+  assert_eq(client.post("{route}/comments" {json: {content: "Perdue" parent_id: uuid()}}).status 404)
+end
+
+test "réagir, garder et suivre deux fois ne change rien"
+  route = article_publie()
+  ada = client.login("ada@example.com")
+  client.login("bob@example.com")
+  premiere = client.post("{route}/reactions" {json: {type: "like"}})
+  seconde = client.post("{route}/reactions" {json: {type: "love"}})
+  assert_eq(premiere.status 200)
+  assert_eq(seconde.json.id premiere.json.id)
+  assert_eq(seconde.json.type "love")
+  assert_eq(client.post("{route}/reactions" {json: {type: "inconnue"}}).status 422)
+  assert_eq(client.delete("{route}/reactions").status 204)
+  assert_eq(client.post("{route}/bookmark").status 204)
+  assert_eq(client.post("{route}/bookmark").status 204)
+  assert_eq(client.delete("{route}/bookmark").status 204)
+  assert_eq(client.post("/api/v1/users/{ada.id}/follow").status 204)
+  assert_eq(client.post("/api/v1/users/{ada.id}/follow").status 204)
+  assert_eq(client.delete("/api/v1/users/{ada.id}/follow").status 204)
+  assert_eq(client.post("/api/v1/users/999999/follow").status 404)
+end
+
+test "on ne se suit pas soi-même"
+  ada = client.login("ada@example.com")
+  assert_eq(client.post("/api/v1/users/{ada.id}/follow").status 422)
+end

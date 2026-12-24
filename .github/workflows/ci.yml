@@ -32,7 +32,7 @@ jobs:
           export APP_KEY="$(openssl rand -hex 32)" NUAGE_ENCRYPTION_KEY="$(openssl rand -hex 32)"
           facile serve . --port 3100 --workers 2 &
           serveur=$!
-          trap 'kill $serveur' EXIT
+          trap 'kill $serveur 2>/dev/null || true' EXIT
           for i in $(seq 1 60); do
             curl -fs http://127.0.0.1:3100/health > sante.json && break
             sleep 0.5
@@ -40,3 +40,24 @@ jobs:
           cat sante.json
           grep -Eq '"kind": ?"nuage"' sante.json
           curl -fs http://127.0.0.1:3100/ | grep -q '<h1>BLOG</h1>'
+      - name: Installation, sauvegarde, restauration, mise à jour et retour arrière
+        run: |
+          sudo bash scripts/install.sh
+          sudo blog status
+          sudo blog version
+          sudo blog diagnostics
+          echo temoin | sudo tee /opt/blog/media/temoin.txt > /dev/null
+          sudo blog backup create
+          archive="$(sudo blog backup list | tail -n 1)"
+          sudo blog backup verify "$archive"
+          sudo systemctl stop blog
+          sudo rm -rf /opt/blog/data /opt/blog/media
+          sudo blog backup restore "$archive"
+          sudo grep -q temoin /opt/blog/media/temoin.txt
+          sudo blog status
+          sudo bash scripts/install.sh
+          sudo blog rollback
+          sudo blog status
+      - name: Journal du service en cas d'échec
+        if: failure()
+        run: sudo journalctl -u blog --no-pager -n 100 || true

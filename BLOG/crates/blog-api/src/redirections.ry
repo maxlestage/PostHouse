@@ -1,0 +1,45 @@
+# Les routes des redirections, pour qui peut modifier le blog.
+
+use "routes.ry" as base
+use "../../blog-identifiers/src/lib.ry" as ids
+use "../../blog-tenancy/application/services/blogs.ry" as blogs
+use "../../blog-seo/domain/rules/seo.ry" as seo
+
+fn lister(depots req)
+  moi = base.utilisateur(req)?
+  id = ids.blog_id(req.params.id)?
+  blogs.exiger(depots.blogs moi id "blog.update")?
+  json({items: depots.redirections.redirections_du_blog(id.valeur)})
+end
+
+fn creer(depots req)
+  moi = base.utilisateur(req)?
+  id = ids.blog_id(req.params.id)?
+  blogs.exiger(depots.blogs moi id "blog.update")?
+  donnees = base.corps(req ["source" "target" "code"])?
+  source = base.de_sorte(donnees "source" "Text")?
+  but = base.de_sorte(donnees "target" "Text")?
+  code = base.facultatif(donnees "code" "Int" 301)?
+  if not matches(source "[a-z0-9]+(-[a-z0-9]+)*") then return base.invalide()
+  if not seo.cible_valide?(but) then return base.invalide()
+  if not contains([301 302] code) then return base.invalide()
+  posee = depots.redirections.poser_redirection(id.valeur source but code)?
+  json(posee 201)
+end
+
+fn supprimer(depots req)
+  moi = base.utilisateur(req)?
+  absente = {status: 404 error: "REDIRECT_NOT_FOUND"}
+  id = lower(req.params.id)
+  if not ids.uuid?(id) then return Err(absente)
+  trouvee = ok_or(depots.redirections.redirection_par_id(id) absente)?
+  carnet = ids.blog_id(trouvee.blog_id)?
+  map_err(blogs.exiger(depots.blogs moi carnet "blog.update") fn(_) = absente)?
+  depots.redirections.effacer_redirection(id)
+  no_content()
+end
+
+fn ajouter(application depots) = application
+  |> on_get("/blogs/:id/redirects" fn(req) = lister(depots req))
+  |> on_post("/blogs/:id/redirects" fn(req) = creer(depots req))
+  |> on_delete("/redirects/:id" fn(req) = supprimer(depots req))

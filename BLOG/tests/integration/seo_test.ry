@@ -1,0 +1,77 @@
+# Plan du site, flux, fil d'Ariane et redirections.
+
+fn carnet()
+  client.login("ada@example.com")
+  blog = client.post("/api/v1/blogs" {json: {name: "Journal" slug: "journal"}}).json
+  public = client.post("/api/v1/blogs/{blog.id}/articles" {json: {title: "Pain & beurre"}}).json
+  brouillon = client.post("/api/v1/blogs/{blog.id}/articles" {json: {title: "Secret"}}).json
+  assert_eq(client.post("/api/v1/articles/{public.id}/publish").status 200)
+  {blog: blog public: public brouillon: brouillon}
+end
+
+test "le plan du site ne montre que le contenu public"
+  carnet()
+  assert(client.get("/robots.txt").body.contains("/sitemap.xml") "robots.txt nomme le plan")
+  assert(client.get("/sitemap.xml").body.contains("/sitemap/journal") "le blog a son plan")
+  plan = client.get("/sitemap/journal")
+  assert_eq(plan.status 200)
+  assert(plan.body.contains("/blog/journal/pain-beurre") "l'article public y est")
+  assert(not plan.body.contains("secret") "pas le brouillon")
+end
+
+test "le flux est du XML échappé, sans brouillon"
+  carnet()
+  flux = client.get("/feed/journal")
+  assert_eq(flux.status 200)
+  assert(flux.body.contains("Pain &amp; beurre") "le titre est échappé")
+  assert(not flux.body.contains("Secret") "pas le brouillon")
+end
+
+test "un article dit où il se trouve"
+  carnet()
+  vue = client.get("/blog/journal/pain-beurre").body
+  assert(vue.contains("BreadcrumbList") "les données structurées")
+  assert(vue.contains("aria-current") "le fil visible")
+end
+
+test "l'ancienne adresse d'un article publié mène à la nouvelle"
+  cree = carnet()
+  route = "/api/v1/articles/{cree.public.id}"
+  lu = client.get(route).json
+  assert_eq(client.patch(route {json: {revision: lu.revision slug: "tartine"}}).status 200)
+  ancienne = client.get("/blog/journal/pain-beurre")
+  assert_eq(ancienne.status 301)
+  assert_eq(ancienne.headers.location "/blog/journal/tartine")
+end
+
+test "un article programmé déjà paru garde aussi son ancienne adresse"
+  cree = carnet()
+  route = "/api/v1/articles/{cree.brouillon.id}"
+  assert_eq(client.post("{route}/schedule" {json: {publish_at: "2020-01-01T00:00:00Z"}}).status 200)
+  lu = client.get(route).json
+  assert_eq(client.patch(route {json: {revision: lu.revision slug: "paru"}}).status 200)
+  assert_eq(client.get("/blog/journal/secret").status 301)
+  assert_eq(client.get("/blog/journal/paru").status 200)
+end
+
+test "l'ancienne adresse d'un brouillon reste muette"
+  cree = carnet()
+  route = "/api/v1/articles/{cree.brouillon.id}"
+  lu = client.get(route).json
+  assert_eq(client.patch(route {json: {revision: lu.revision slug: "cache"}}).status 200)
+  assert_eq(client.get("/blog/journal/secret").status 404)
+end
+
+test "une redirection ne quitte pas le site et reste au blog"
+  cree = carnet()
+  route = "/api/v1/blogs/{cree.blog.id}/redirects"
+  assert_eq(client.post(route {json: {source: "vieux" target: "//ailleurs.example"}}).status 422)
+  posee = client.post(route {json: {source: "vieux" target: "/blog/journal" code: 302}})
+  assert_eq(posee.status 201)
+  assert_eq(client.get("/blog/journal/vieux").status 302)
+  client.login("mallory@example.com")
+  assert_eq(client.get(route).status 404)
+  assert_eq(client.delete("/api/v1/redirects/{posee.json.id}").status 404)
+  client.login("ada@example.com")
+  assert_eq(client.delete("/api/v1/redirects/{posee.json.id}").status 204)
+end

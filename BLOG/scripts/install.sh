@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Installe BLOG sur un Linux avec systemd, ou le met à jour : relancer ce
+# script garde les données, les clés et les réglages.
+set -euo pipefail
+
+[ "$(id -u)" = 0 ] || { echo "Lancez ce script avec sudo." >&2; exit 1; }
+source="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cible=/opt/blog
+maison=/var/lib/blog
+[ "$source" != "$cible" ] || { echo "Lancez ce script depuis les sources de la nouvelle version." >&2; exit 1; }
+
+id blog > /dev/null 2>&1 || useradd --system --home-dir "$maison" --shell /usr/sbin/nologin blog
+install -d -o blog -g blog -m 750 "$maison"
+install -d -m 755 "$cible"
+
+if [ ! -x "$maison/.local/bin/facile" ]; then
+  runuser -u blog -- env HOME="$maison" bash -c '
+    set -euo pipefail
+    cd "$HOME"
+    curl -fsSL https://pub-557c67d3ac8344c8a14acaf22f106562.r2.dev/install.sh | sh
+    export PATH="$HOME/.local/bin:$PATH"
+    rythme install facile
+    facile version'
+fi
+
+if [ ! -f /etc/blog.env ]; then
+  (
+    umask 077
+    {
+      echo "PORT=${PORT:-3000}"
+      echo "APP_URL=${APP_URL:-http://localhost:${PORT:-3000}}"
+      echo "APP_KEY=$(openssl rand -hex 32)"
+      echo "NUAGE_ENCRYPTION_KEY=$(openssl rand -hex 32)"
+      echo "BLOG_BACKUP_KEY=$(openssl rand -hex 32)"
+    } > /etc/blog.env
+  )
+  echo "Clés écrites dans /etc/blog.env : gardez-en une copie ailleurs."
+fi
+
+donnees=(--exclude=./data --exclude=./media --exclude=./backups --exclude='./avant-restauration-*' --exclude='./.restauration.*' --exclude=./.env)
+if [ -f "$cible/app.ry" ]; then
+  systemctl stop blog || true
+  tar -czf "$maison/version-precedente.tar.gz" "${donnees[@]}" -C "$cible" .
+fi
+tar -cf - "${donnees[@]}" -C "$source" . | tar -xf - --no-same-owner -C "$cible"
+chmod 755 "$cible" "$cible/scripts/blog"
+install -d -o blog -g blog -m 750 "$cible/data" "$cible/media"
+install -d -m 700 "$cible/backups"
+
+install -m 644 "$cible/scripts/blog.service" /etc/systemd/system/blog.service
+ln -sf "$cible/scripts/blog" /usr/local/bin/blog
+systemctl daemon-reload
+systemctl enable --quiet blog
+systemctl restart blog
+/usr/local/bin/blog status
+echo "BLOG est installé."

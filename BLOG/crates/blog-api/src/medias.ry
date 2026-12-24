@@ -1,0 +1,74 @@
+# Les routes des médias.
+
+use "routes.ry" as base
+use "../../blog-identifiers/src/lib.ry" as ids
+use "../../blog-content/application/services/articles.ry" as articles
+use "../../blog-media/application/services/medias.ry" as mediatheque
+
+## Ce que l'API montre d'un média : pas où il est rangé.
+fn fiche(ligne) = remove(ligne "storage_key")
+
+fn numero_media(req)
+  id = lower(req.params.id)
+  if ids.uuid?(id) then Ok(id) else Err({status: 404 error: "MEDIA_NOT_FOUND"})
+end
+
+fn lister(depots req)
+  moi = base.utilisateur(req)?
+  id = ids.blog_id(req.params.id)?
+  liste = mediatheque.parcourir(depots moi id)?
+  json({items: liste.map(fiche)})
+end
+
+fn envoyer(depots req)
+  moi = base.utilisateur(req)?
+  id = ids.blog_id(req.params.id)?
+  formulaire = req.multipart({max_file: 5000000 max_files: 1})?
+  ajoute = mediatheque.deposer(depots moi id formulaire)?
+  json(fiche(ajoute) 201)
+end
+
+fn consulter(depots req)
+  moi = base.utilisateur(req)?
+  id = numero_media(req)?
+  ligne = mediatheque.acces_media(depots moi id "blog.read")?
+  json(fiche(ligne))
+end
+
+fn modifier(depots req)
+  moi = base.utilisateur(req)?
+  id = numero_media(req)?
+  donnees = base.corps(req ["name" "alt"])?
+  base.facultatif(donnees "name" "Text" "")?
+  base.facultatif(donnees "alt" "Text" "")?
+  ligne = mediatheque.decrire(depots moi id donnees)?
+  json(fiche(ligne))
+end
+
+fn oter(depots req)
+  moi = base.utilisateur(req)?
+  id = numero_media(req)?
+  mediatheque.supprimer(depots moi id)?
+  no_content()
+end
+
+## Le fichier. Son accès peut être retiré : il est redemandé à chaque fois.
+fn montrer(depots req)
+  id = numero_media(req)?
+  compte = match req.user()
+    Some(u) -> Some(u.id)
+    None -> None
+  end
+  ligne = mediatheque.ouvrir(depots compte id articles.maintenant())?
+  depots.stockage.servir_fichier(ligne.storage_key)
+    |> with_header("content-type" ligne.mime_type)
+    |> with_header("cache-control" "private, no-cache")
+end
+
+fn ajouter(application depots) = application
+  |> on_get("/blogs/:id/media" fn(req) = lister(depots req))
+  |> on_post("/blogs/:id/media" fn(req) = envoyer(depots req))
+  |> on_get("/media/:id" fn(req) = consulter(depots req))
+  |> on_patch("/media/:id" fn(req) = modifier(depots req))
+  |> on_delete("/media/:id" fn(req) = oter(depots req))
+  |> on_get("/media/:id/download" fn(req) = montrer(depots req))

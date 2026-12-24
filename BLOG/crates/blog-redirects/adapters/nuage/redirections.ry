@@ -1,0 +1,16 @@
+# Les redirections d'un blog, gardées par NUAGE.
+
+redirects = model("redirects" {
+  blog: belongs_to("blogs" {on_delete: :cascade})
+  source: field(:text {required: true min: 1 max: 80})
+  target: field(:text {required: true min: 1 max: 500})
+  code: field(:int {default: 301})
+} {id: :uuid unique: [[:blog :source]]})
+
+depot = {
+  redirection_de: fn(blog_id source) = redirects |> where(:blog_id blog_id) |> where(:source source) |> db.first
+  redirections_du_blog: fn(blog_id) = redirects |> where(:blog_id blog_id) |> order_by(:source) |> db.all
+  redirection_par_id: fn(id) = db.find(redirects id)
+  poser_redirection: fn(blog_id source but code) = db.upsert(redirects {blog_id: blog_id source: source target: but code: code} {on: [:blog :source]})
+  effacer_redirection: fn(id) = db.delete(redirects id)
+}

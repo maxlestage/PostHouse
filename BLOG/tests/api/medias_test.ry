@@ -1,0 +1,79 @@
+# Dépôt, droits et visibilité des médias.
+
+png = [137 80 78 71 13 10 26 10 0 0 0 0]
+
+fn envoi(contenu) = {multipart: {alt: "Un point" file: {filename: "point.png" content_type: "image/png" body: contenu}}}
+
+fn image(media_id) = {schema_version: 1 type: "document" blocks: [{id: "a" type: "image" media_id: media_id alt: "Un point" content: ""}]}
+
+fn preparer()
+  client.login("ada@example.com")
+  blog = client.post("/api/v1/blogs" {json: {name: "Journal" slug: "journal"}}).json
+  recu = client.post("/api/v1/blogs/{blog.id}/media" envoi(png))
+  assert_eq(recu.status 201)
+  {blog: blog media: recu.json}
+end
+
+test "une image déposée est décrite sans dire où elle est rangée"
+  cree = preparer()
+  assert_eq(cree.media.mime_type "image/png")
+  assert_eq(get(cree.media "storage_key") None)
+  modifie = client.patch("/api/v1/media/{cree.media.id}" {json: {alt: "Autre"}})
+  assert_eq(modifie.json.alt "Autre")
+  assert_eq(client.delete("/api/v1/media/{cree.media.id}").status 204)
+  assert_eq(client.get("/api/v1/media/{cree.media.id}").status 404)
+end
+
+test "un fichier qui n'est pas une image est refusé, quoi que dise son nom"
+  cree = preparer()
+  route = "/api/v1/blogs/{cree.blog.id}/media"
+  assert_eq(client.post(route envoi(bytes("<svg onload='x'></svg>"))).status 415)
+end
+
+test "une image n'est publique que montrée par un article publié"
+  cree = preparer()
+  fichier = "/media/{cree.media.id}"
+  billet = client.post("/api/v1/blogs/{cree.blog.id}/articles" {json: {title: "Photo" document: image(cree.media.id)}})
+  assert_eq(billet.status 201)
+  assert_eq(client.delete("/api/v1/media/{cree.media.id}").status 409)
+  client.logout()
+  assert_eq(client.get(fichier).status 404)
+  client.login("ada@example.com")
+  assert_eq(client.get(fichier).bytes() png)
+  assert_eq(client.post("/api/v1/articles/{billet.json.id}/publish").status 200)
+  client.logout()
+  assert_eq(client.get(fichier).status 200)
+  assert(client.get("/blog/journal/photo").body.contains("alt=\"Un point\"") "le texte alternatif")
+end
+
+test "une page montre son image, et la libère quand elle est supprimée"
+  cree = preparer()
+  feuille = client.post("/api/v1/blogs/{cree.blog.id}/pages" {json: {title: "Contact" document: image(cree.media.id)}})
+  assert_eq(feuille.status 201)
+  assert_eq(client.post("/api/v1/pages/{feuille.json.id}/publish").status 200)
+  assert_eq(client.delete("/api/v1/media/{cree.media.id}").status 409)
+  client.logout()
+  assert_eq(client.get("/media/{cree.media.id}").status 200)
+  client.login("ada@example.com")
+  assert_eq(client.delete("/api/v1/pages/{feuille.json.id}").status 204)
+  assert_eq(client.delete("/api/v1/media/{cree.media.id}").status 204)
+end
+
+test "supprimer un blog efface ses fichiers"
+  cree = preparer()
+  dossier = "media/{cree.blog.id}"
+  assert_eq(len(unwrap(list_folder(dossier))) 1)
+  assert_eq(client.delete("/api/v1/blogs/{cree.blog.id}").status 204)
+  assert_eq(len(unwrap(list_folder(dossier))) 0)
+end
+
+test "le média d'un autre blog est introuvable"
+  cree = preparer()
+  client.login("mallory@example.com")
+  autre = client.post("/api/v1/blogs" {json: {name: "Autre" slug: "autre"}}).json
+  assert_eq(client.get("/api/v1/media/{cree.media.id}").status 404)
+  assert_eq(client.delete("/api/v1/media/{cree.media.id}").status 404)
+  assert_eq(client.post("/api/v1/blogs/{cree.blog.id}/media" envoi(png)).status 404)
+  vole = client.post("/api/v1/blogs/{autre.id}/articles" {json: {title: "Vol" document: image(cree.media.id)}})
+  assert_eq(vole.status 422)
+end

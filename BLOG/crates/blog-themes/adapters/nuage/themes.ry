@@ -1,0 +1,12 @@
+# Le thème choisi par chaque blog, gardé par NUAGE.
+
+blog_themes = model("blog_themes" {
+  blog: belongs_to("blogs" {on_delete: :cascade})
+  theme_id: field(:text {required: true})
+  configuration: :json
+} {id: :uuid unique: [[:blog]]})
+
+depot = {
+  theme_du_blog: fn(blog_id) = blog_themes |> where(:blog_id blog_id) |> db.first
+  poser_theme: fn(blog_id theme configuration) = db.upsert(blog_themes {blog_id: blog_id theme_id: theme configuration: configuration} {on: [:blog]})
+}

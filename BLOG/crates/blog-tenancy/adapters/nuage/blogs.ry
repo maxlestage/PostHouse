@@ -56,9 +56,15 @@ depot = {
   blog_par_id: trouver
   blog_par_adresse: trouver_slug
   blogs_publics: publics
+  blogs_publics_tous: fn() = blogs |> where(:status "active") |> order_by(:slug) |> db.all
   role_de: role
   blogs_de: de_l_utilisateur
   membres_de: membres
   ajouter_blog: creer
   ajouter_membre: inviter
+  ecrire_blog: fn(id champs) = db.update(blogs id champs)
+  effacer_blog: fn(id) = db.delete(blogs id)
+  adhesion_de: fn(blog_id utilisateur_id) = blog_members |> where(:blog_id blog_id) |> where(:user_id utilisateur_id) |> db.first
+  ecrire_role: fn(id role_id) = db.update(blog_members id {role_id: role_id})
+  effacer_adhesion: fn(id) = db.delete(blog_members id)
 }

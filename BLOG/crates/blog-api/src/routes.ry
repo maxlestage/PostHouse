@@ -84,6 +84,52 @@ fn inviter_membre(depots req)
   json(membre 201)
 end
 
+fn modifier_blog(depots req)
+  moi = utilisateur(req)?
+  id = ids.blog_id(req.params.id)?
+  donnees = corps(req ["name" "slug" "description" "status"])?
+  facultatif(donnees "name" "Text" "")?
+  adresse = facultatif(donnees "slug" "Text" "a")?
+  if not matches(adresse "[a-z0-9]+(-[a-z0-9]+)*") then return invalide()
+  facultatif(donnees "description" "Text" "")?
+  facultatif(donnees "status" "Text" "")?
+  modifie = blogs.modifier(depots.blogs moi id donnees)?
+  json(modifie)
+end
+
+fn supprimer_blog(depots req)
+  moi = utilisateur(req)?
+  id = ids.blog_id(req.params.id)?
+  cles = depots.medias.cles_du_blog(id.valeur)
+  blogs.supprimer(depots.blogs moi id)?
+  # Les lignes sont parties avec le blog ; les fichiers restent à effacer.
+  for cle in cles do
+    depots.stockage.jeter_fichier(cle)
+  end
+  no_content()
+end
+
+## Les comptes de FACILE ont un identifiant entier.
+fn numero_de_membre(req) = map_err(parse_int(req.params.user) fn(_) = {status: 404 error: "USER_NOT_FOUND"})
+
+fn modifier_membre(depots req)
+  moi = utilisateur(req)?
+  id = ids.blog_id(req.params.id)?
+  membre = numero_de_membre(req)?
+  donnees = corps(req ["role"])?
+  role = de_sorte(donnees "role" "Text")?
+  modifie = blogs.changer_role(depots.blogs moi id membre role)?
+  json(modifie)
+end
+
+fn retirer_membre(depots req)
+  moi = utilisateur(req)?
+  id = ids.blog_id(req.params.id)?
+  membre = numero_de_membre(req)?
+  blogs.retirer(depots.blogs moi id membre)?
+  no_content()
+end
+
 fn lister_articles(depots req)
   moi = utilisateur(req)?
   id = ids.blog_id(req.params.id)?
@@ -173,6 +219,10 @@ fn api(depots) = app("API BLOG")
   |> on_get("/blogs" fn(req) = lister_blogs(depots req))
   |> on_post("/blogs" fn(req) = creer_blog(depots req))
   |> on_get("/blogs/:id" fn(req) = consulter_blog(depots req))
+  |> on_patch("/blogs/:id" fn(req) = modifier_blog(depots req))
+  |> on_delete("/blogs/:id" fn(req) = supprimer_blog(depots req))
+  |> on_patch("/blogs/:id/members/:user" fn(req) = modifier_membre(depots req))
+  |> on_delete("/blogs/:id/members/:user" fn(req) = retirer_membre(depots req))
   |> on_get("/blogs/:id/members" fn(req) = lister_membres(depots req))
   |> on_post("/blogs/:id/members" fn(req) = inviter_membre(depots req))
   |> on_get("/blogs/:id/articles" fn(req) = lister_articles(depots req))

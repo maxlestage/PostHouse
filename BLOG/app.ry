@@ -8,7 +8,28 @@ use "crates/blog-categories/adapters/nuage/categories.ry" as categories_nuage
 use "crates/blog-tags/adapters/nuage/tags.ry" as tags_nuage
 use "crates/blog-pages/adapters/nuage/pages.ry" as pages_nuage
 use "crates/blog-api/src/contenus.ry" as routes
+use "crates/blog-comments/adapters/nuage/commentaires.ry" as commentaires_nuage
+use "crates/blog-comments/adapters/nuage/signalements.ry" as signalements_nuage
+use "crates/blog-notifications/adapters/nuage/notifications.ry" as notifications_nuage
+use "crates/blog-community/adapters/nuage/liens.ry" as liens_nuage
+use "crates/blog-api/src/communaute.ry" as communaute
+use "crates/blog-redirects/adapters/nuage/redirections.ry" as redirections_nuage
+use "crates/blog-api/src/redirections.ry" as redirections
+use "crates/blog-seo/domain/rules/seo.ry" as seo
+use "interfaces/public/decouverte.ry" as decouverte
+use "crates/blog-media/adapters/nuage/medias.ry" as medias_nuage
+use "crates/blog-storage/adapters/local/disque.ry" as disque
+use "crates/blog-api/src/medias.ry" as medias
+use "crates/blog-themes/adapters/nuage/themes.ry" as themes_nuage
+use "crates/blog-api/src/themes.ry" as themes
+use "crates/blog-api/src/transferts.ry" as transferts
 use "interfaces/public/pages.ry" as pages
+use "interfaces/public/recherche.ry" as page_recherche
+use "interfaces/public/commentaires.ry" as avis
+use "interfaces/administration/moderation.ry" as moderation
+use "crates/blog-analytics/adapters/nuage/visites.ry" as visites_nuage
+use "interfaces/administration/statistiques.ry" as statistiques
+use "interfaces/administration/studio.ry" as studio
 
 depots = {
   blogs: blogs_nuage.depot
@@ -16,6 +37,15 @@ depots = {
   categories: categories_nuage.depot
   tags: tags_nuage.depot
   pages: pages_nuage.depot
+  commentaires: commentaires_nuage.depot
+  signalements: signalements_nuage.depot
+  notifications: notifications_nuage.depot
+  liens: liens_nuage.depot
+  redirections: redirections_nuage.depot
+  medias: medias_nuage.depot
+  stockage: disque.depot
+  themes: themes_nuage.depot
+  visites: visites_nuage.depot
 }
 
 fn en_cas_d_erreur(req statut message) = if starts_with(req.path "/api/")
@@ -23,9 +53,9 @@ fn en_cas_d_erreur(req statut message) = if starts_with(req.path "/api/")
   else pages.erreur(statut)
 
 app("BLOG")
-  |> settings({lang: "fr" session: {store: :kv ttl: 1209600}})
+  |> settings({lang: "fr" base_url: seo.site site_name: "BLOG" session: {store: :kv ttl: 1209600}})
   |> nuage("data")
-  |> auth.accounts({name: "BLOG"})
+  |> auth.accounts({name: "BLOG" home: "/studio"})
   |> models([
     blogs_nuage.blogs
     blogs_nuage.blog_members
@@ -37,14 +67,45 @@ app("BLOG")
     tags_nuage.tags
     tags_nuage.article_tags
     pages_nuage.pages
+    commentaires_nuage.comments
+    signalements_nuage.reports
+    notifications_nuage.notifications
+    liens_nuage.reactions
+    liens_nuage.bookmarks
+    liens_nuage.follows
+    redirections_nuage.redirects
+    medias_nuage.media
+    medias_nuage.media_usage
+    themes_nuage.blog_themes
+    visites_nuage.analytics_events
   ])
-  |> mount("/api/v1" routes.api(depots))
+  |> mount("/api/v1" transferts.ajouter(themes.ajouter(medias.ajouter(redirections.ajouter(communaute.ajouter(routes.api(depots) depots) depots) depots) depots) depots))
   |> on_get("/" fn(req) = pages.accueil(depots req))
   |> on_get("/blog/:blog" fn(req) = pages.blog(depots req))
   |> on_get("/blog/:blog/:article" fn(req) = pages.billet(depots req))
   |> on_get("/blog/:blog/category/:classe" fn(req) = pages.classe(depots depots.categories req))
   |> on_get("/blog/:blog/tag/:classe" fn(req) = pages.classe(depots depots.tags req))
   |> on_get("/blog/:blog/page/:page" fn(req) = pages.libre(depots req))
+  |> on_get("/media/:id" fn(req) = medias.montrer(depots req))
+  |> on_post("/studio/blogs/:id/media" fn(req) = studio.envoyer_image(depots req) [auth.login_required])
+  |> on_get("/robots.txt" fn(req) = seo.robots())
+  |> on_get("/sitemap.xml" fn(req) = decouverte.index(depots))
+  |> on_get("/sitemap/:blog" fn(req) = decouverte.plan(depots req))
+  |> on_get("/feed/:blog" fn(req) = decouverte.flux(depots req))
+  |> on_get("/search/:blog" fn(req) = page_recherche.resultats(depots req))
+  |> on_get("/studio" fn(req) = studio.accueil(depots req) [auth.login_required])
+  |> on_post("/studio/blogs" fn(req) = studio.creer_blog(depots req) [auth.login_required])
+  |> on_get("/studio/blogs/:id" fn(req) = studio.blog(depots req) [auth.login_required])
+  |> on_post("/studio/blogs/:id/articles" fn(req) = studio.creer_article(depots req) [auth.login_required])
+  |> on_get("/studio/articles/:id" fn(req) = studio.editer(depots req) [auth.login_required])
+  |> on_get("/studio/articles/:id/preview" fn(req) = studio.apercu(depots req) [auth.login_required])
+  |> on_post("/blog/:blog/:article/comments" fn(req) = avis.publier(depots req) [auth.login_required])
+  |> on_get("/studio/blogs/:id/comments" fn(req) = moderation.file(depots req) [auth.login_required])
+  |> on_post("/studio/blogs/:id/comments/:comment" fn(req) = moderation.decider(depots req) [auth.login_required])
+  |> on_get("/studio/blogs/:id/statistics" fn(req) = statistiques.tableau(depots req) [auth.login_required])
+  |> on_post("/studio/blogs/:id/theme" fn(req) = studio.choisir_theme(depots req) [auth.login_required])
+  |> assets("/static" "assets")
+  |> assets("/themes" "themes")
   |> health()
   |> on_error(en_cas_d_erreur)
   |> middleware(mw.shield())

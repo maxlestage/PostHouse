@@ -1,0 +1,237 @@
+# L'éditeur d'articles : un îlot. Il parle à l'API, qui vérifie les droits,
+# la révision et le document. Un composant tient en un seul fichier.
+
+type Message = Titre(texte) | Contenu(id texte) | Sorte(id sorte) | Niveau(id texte) | Media(id media) | Alt(id texte) | Ajouter(sorte) | Retirer(id) | Placer(id rang) | Tirer(id) | Deposer(id) | Annuler | Retablir | Tic(serie) | Envoyer | Enregistre(resultat) | Recupere(garde) | Reprendre | Recharger | Publier | Publie(resultat)
+
+sortes = [["paragraph" "Paragraphe"] ["heading" "Titre"] ["markdown" "Markdown"] ["quote" "Citation"] ["code" "Code"] ["image" "Image"]]
+
+fn cle(etat) = "blog-brouillon-{etat.id}"
+
+fn init(props)
+  etat = {
+    id: props.id
+    revision: props.revision
+    statut: props.statut
+    titre: props.titre
+    blocs: props.blocs
+    medias: unwrap_or(get(props "medias") [])
+    passe: []
+    futur: []
+    serie: 0
+    envoyee: 0
+    en_vol: false
+    sauvegarde: "enregistre"
+    message: ""
+    tire: ""
+    local: None
+  }
+  with_effects(etat [load(cle(etat) Recupere)])
+end
+
+# ----- les blocs -----
+
+fn position(blocs id) = find_index(blocs fn(b) = b.id == id)
+
+## Un identifiant que le document n'utilise pas encore.
+fn id_libre(blocs n) = if any(blocs fn(b) = b.id == "n{n}") then id_libre(blocs n + 1) else "n{n}"
+
+fn nouveau(id sorte contenu) = match sorte
+  "heading" -> {id: id type: sorte level: 2 content: contenu}
+  "image" -> {id: id type: sorte media_id: "" alt: "" content: contenu}
+  _ -> {id: id type: sorte content: contenu}
+end
+
+fn remplacer(blocs id f) = blocs.map(fn(b) = if b.id == id then f(b) else b)
+
+fn deplacer(blocs id rang)
+  dernier = len(blocs) - 1
+  match position(blocs id)
+    Some(i) -> insert_at(remove_at(blocs i) max(0 min(rang dernier)) blocs[i])
+    None -> blocs
+  end
+end
+
+fn niveau(texte) = match parse_int(texte)
+  Ok(n) -> max(2 min(n 6))
+  Err(_) -> 2
+end
+
+# ----- les changements et leur enregistrement -----
+
+## Un changement va dans l'historique, dans le navigateur, puis sur le
+## serveur après 1,5 seconde sans autre changement.
+fn noter(etat titre blocs effets)
+  serie = etat.serie + 1
+  sauvegarde = if etat.sauvegarde == "conflit" then "conflit" else "modifie"
+  suivant = {..etat titre: titre blocs: blocs serie: serie sauvegarde: sauvegarde}
+  garde = {propre: false titre: titre blocs: blocs}
+  with_effects(suivant [save(cle(etat) garde) after(1500 Tic(serie))] + effets)
+end
+
+fn change(etat titre blocs effets)
+  avant = [{titre: etat.titre blocs: etat.blocs}] + etat.passe
+  noter({..etat passe: take(avant 50) futur: []} titre blocs effets)
+end
+
+fn annuler(etat)
+  if is_empty(etat.passe) then return etat
+  cible = etat.passe[0]
+  futur = [{titre: etat.titre blocs: etat.blocs}] + etat.futur
+  noter({..etat passe: drop(etat.passe 1) futur: futur} cible.titre cible.blocs [])
+end
+
+fn retablir(etat)
+  if is_empty(etat.futur) then return etat
+  cible = etat.futur[0]
+  passe = [{titre: etat.titre blocs: etat.blocs}] + etat.passe
+  noter({..etat futur: drop(etat.futur 1) passe: passe} cible.titre cible.blocs [])
+end
+
+## Une seule requête à la fois : la suivante part avec la nouvelle révision.
+fn envoyer(etat)
+  if etat.en_vol then return etat
+  corps = {
+    revision: etat.revision
+    title: etat.titre
+    document: {schema_version: 1 type: "document" blocks: etat.blocs}
+  }
+  suivant = {..etat en_vol: true envoyee: etat.serie sauvegarde: "envoi" message: ""}
+  with_effects(suivant [send_json(:patch "/api/v1/articles/{etat.id}" corps Enregistre)])
+end
+
+fn enregistre(etat recu)
+  suivant = {..etat en_vol: false revision: recu.revision}
+  if etat.envoyee != etat.serie then return envoyer(suivant)
+  with_effects({..suivant sauvegarde: "enregistre"} [save(cle(etat) {propre: true})])
+end
+
+## L'API répond `{code message request_id}` ; le réseau, un texte.
+fn message_de(e) = if type_of(e) == "Record" then unwrap_or(get(e "message") "Erreur") else "{e}"
+
+fn conflit?(e) = type_of(e) == "Record" and get(e "code") == Some("REVISION_CONFLICT")
+
+fn refuse(etat e)
+  sauvegarde = if conflit?(e) then "conflit" else "erreur"
+  {..etat en_vol: false sauvegarde: sauvegarde message: message_de(e)}
+end
+
+fn recupere(etat garde)
+  if garde.propre then return etat
+  if garde.titre == etat.titre and garde.blocs == etat.blocs then return etat
+  {..etat local: Some(garde)}
+end
+
+fn reprendre(etat) = match etat.local
+  Some(garde) -> change({..etat local: None} garde.titre garde.blocs [])
+  None -> etat
+end
+
+fn ajouter(etat sorte)
+  id = id_libre(etat.blocs len(etat.blocs) + 1)
+  change(etat etat.titre etat.blocs + [nouveau(id sorte "")] [focus("#c-{id}")])
+end
+
+fn deposer(etat id) = match position(etat.blocs id)
+  Some(rang) -> if etat.tire == "" or etat.tire == id
+    then {..etat tire: ""}
+    else change({..etat tire: ""} etat.titre deplacer(etat.blocs etat.tire rang) [])
+  None -> etat
+end
+
+fn update(etat message) = match message
+  Titre(texte) -> change(etat texte etat.blocs [])
+  Contenu(id texte) -> change(etat etat.titre remplacer(etat.blocs id fn(b) = {..b content: texte}) [])
+  Sorte(id sorte) -> change(etat etat.titre remplacer(etat.blocs id fn(b) = nouveau(b.id sorte b.content)) [])
+  Niveau(id texte) -> change(etat etat.titre remplacer(etat.blocs id fn(b) = {..b level: niveau(texte)}) [])
+  Media(id media) -> change(etat etat.titre remplacer(etat.blocs id fn(b) = {..b media_id: media}) [])
+  Alt(id texte) -> change(etat etat.titre remplacer(etat.blocs id fn(b) = {..b alt: texte}) [])
+  Ajouter(sorte) -> ajouter(etat sorte)
+  Retirer(id) -> change(etat etat.titre reject(etat.blocs fn(b) = b.id == id) [])
+  Placer(id rang) -> change(etat etat.titre deplacer(etat.blocs id rang) [focus("#c-{id}")])
+  Tirer(id) -> {..etat tire: id}
+  Deposer(id) -> deposer(etat id)
+  Annuler -> annuler(etat)
+  Retablir -> retablir(etat)
+  Tic(serie) -> if serie == etat.serie and etat.sauvegarde == "modifie" then envoyer(etat) else etat
+  Envoyer -> envoyer(etat)
+  Enregistre(Ok(recu)) -> enregistre(etat recu)
+  Enregistre(Err(e)) -> refuse(etat e)
+  Recupere(Some(garde)) -> recupere(etat garde)
+  Recupere(None) -> etat
+  Reprendre -> reprendre(etat)
+  Recharger -> with_effects(etat [navigate("/studio/articles/{etat.id}")])
+  Publier -> with_effects(etat [send_json(:post "/api/v1/articles/{etat.id}/publish" {} Publie)])
+  Publie(Ok(recu)) -> {..etat statut: recu.status revision: recu.revision message: "Article publié."}
+  Publie(Err(e)) -> {..etat message: message_de(e)}
+end
+
+# ----- la vue -----
+
+fn phrase(sauvegarde) = match sauvegarde
+  "enregistre" -> "Enregistré"
+  "modifie" -> "Modifications en attente"
+  "envoi" -> "Enregistrement..."
+  "conflit" -> "Conflit : l'article a changé ailleurs"
+  _ -> "Non enregistré"
+end
+
+fn choix_niveau(bloc) = if bloc.type != "heading" then () else h("select" {
+  "aria-label": "Niveau du titre"
+  on_change: fn(v) = Niveau(bloc.id v)
+} [2 3 4 5 6].map(fn(n) = h("option" {value: "{n}" selected: n == bloc.level} "Niveau {n}")))
+
+fn choix_image(etat bloc) = if bloc.type != "image" then () else div({class: "row"} [
+  h("select" {
+    "aria-label": "Image à montrer"
+    on_change: fn(v) = Media(bloc.id v)
+  } [h("option" {value: "" selected: bloc.media_id == ""} "Choisir une image")] + etat.medias.map(fn(m) = h("option" {value: m.id selected: m.id == bloc.media_id} m.nom)))
+  label(["Texte alternatif" h("input" {value: bloc.alt on_input: fn(v) = Alt(bloc.id v)})])
+])
+
+fn vue_bloc(etat bloc rang) = li({key: bloc.id class: "card bloc" "data-depot": "oui" on_drop: Deposer(bloc.id)} [
+  div({class: "row"} [
+    span({class: "poignee" draggable: "true" title: "Glisser pour déplacer" "aria-hidden": "true" on_dragstart: Tirer(bloc.id)} "⠿")
+    h("select" {
+      "aria-label": "Type du bloc {rang + 1}"
+      on_change: fn(v) = Sorte(bloc.id v)
+    } sortes.map(fn(s) = h("option" {value: s[0] selected: s[0] == bloc.type} s[1])))
+    choix_niveau(bloc)
+    button({type: "button" class: "ghost" disabled: rang == 0 on_click: Placer(bloc.id rang - 1)} "Monter")
+    button({type: "button" class: "ghost" disabled: rang == len(etat.blocs) - 1 on_click: Placer(bloc.id rang + 1)} "Descendre")
+    button({type: "button" class: "ghost" on_click: Retirer(bloc.id)} "Supprimer")
+  ])
+  choix_image(etat bloc)
+  textarea({
+    id: "c-{bloc.id}"
+    rows: 4
+    value: bloc.content
+    "aria-label": "Contenu du bloc {rang + 1}"
+    on_input: fn(v) = Contenu(bloc.id v)
+  } bloc.content)
+])
+
+fn avis(etat) = div({role: "status"} [
+  p("{phrase(etat.sauvegarde)} {etat.message}")
+  if etat.sauvegarde == "conflit" then button({type: "button" on_click: Recharger} "Charger la version du serveur") else ()
+  if etat.sauvegarde == "erreur" then button({type: "button" on_click: Envoyer} "Réessayer") else ()
+  if etat.local != None then button({type: "button" on_click: Reprendre} "Reprendre le brouillon de ce navigateur") else ()
+])
+
+fn view(etat) = section({class: "editeur"} [
+  avis(etat)
+  div({class: "row"} [
+    button({type: "button" class: "ghost" disabled: is_empty(etat.passe) on_click: Annuler} "Annuler")
+    button({type: "button" class: "ghost" disabled: is_empty(etat.futur) on_click: Retablir} "Rétablir")
+    a({class: "button ghost" href: "/studio/articles/{etat.id}/preview" target: "_blank" rel: "noopener"} "Aperçu")
+    button({type: "button" disabled: etat.sauvegarde != "enregistre" on_click: Publier} "Publier")
+    span({class: "muted"} "État : {etat.statut}")
+  ])
+  label([
+    "Titre de l'article"
+    h("input" {name: "titre" value: etat.titre on_input: Titre})
+  ])
+  ol({class: "blocs"} enumerate(etat.blocs).map(fn(paire) = vue_bloc(etat paire[1] paire[0])))
+  div({class: "row" role: "group" "aria-label": "Ajouter un bloc"} sortes.map(fn(s) = button({type: "button" class: "ghost" on_click: Ajouter(s[0])} "+ {s[1]}")))
+])
+
+component = {name: "editeur" init update view}

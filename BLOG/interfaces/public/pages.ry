@@ -1,12 +1,21 @@
 # Le site public, rendu par le serveur, lisible sans JavaScript.
 
+use "commentaires.ry" as commentaires
 use "../../crates/blog-content/application/services/articles.ry" as contenu
 use "../../crates/blog-content/domain/rules/document.ry" as documents
+use "../../crates/blog-seo/domain/rules/seo.ry" as seo
+use "../../crates/blog-themes/application/services/themes.ry" as themes
 
 fn cadre(reglages corps) = page({..reglages lang: "fr" theme: true} [
   header(nav({"aria-label": "Navigation principale"} a({href: "/"} "BLOG")))
   main(corps)
 ])
+
+## Une page d'un blog, avec le thème de ce blog.
+fn cadre_blog(depots carnet reglages corps)
+  habit = themes.habillage(depots carnet.id)
+  cadre({..reglages css: habit.css style: habit.style} corps)
+end
 
 fn liste_ou(elements vide) = if is_empty(elements) then p(vide) else ul(elements)
 
@@ -21,27 +30,49 @@ end
 
 fn blog(depots req)
   trouve = ok_or(depots.blogs.blog_par_adresse(req.params.blog) :not_found)?
+  depots.visites.ajouter_visite(trouve.id None contenu.maintenant())
   billets = depots.articles.articles_publics(trouve.id contenu.maintenant())
   liens = billets.map(fn(b) = li(a({href: "/blog/{trouve.slug}/{b.slug}"} b.title)))
-  cadre({title: trouve.name description: trouve.description url: "/blog/{trouve.slug}"} [
+  cadre_blog(depots trouve {title: trouve.name description: trouve.description url: "/blog/{trouve.slug}"} [
     h1(trouve.name)
     p(trouve.description)
+    p([a({href: "/search/{trouve.slug}"} "Rechercher") " " a({href: "/feed/{trouve.slug}"} "Flux Atom")])
     liste_ou(liens "Aucun article publié.")
   ])
 end
 
+## Une adresse sans article mène ailleurs si une redirection le dit.
+fn ailleurs(depots carnet adresse) = match depots.redirections.redirection_de(carnet.id adresse)
+  Some(r) -> redirect(seo.cible(carnet.slug r.target) r.code)
+  None -> Err(:not_found)
+end
+
 fn billet(depots req)
   trouve = ok_or(depots.blogs.blog_par_adresse(req.params.blog) :not_found)?
-  publie = ok_or(depots.articles.article_public(trouve.id req.params.article contenu.maintenant()) :not_found)?
+  match depots.articles.article_public(trouve.id req.params.article contenu.maintenant())
+    Some(publie) -> vue_billet(depots trouve publie req.user())
+    None -> ailleurs(depots trouve req.params.article)
+  end
+end
+
+fn vue_billet(depots trouve publie visiteur)
+  avis = commentaires.sous_article(depots trouve publie visiteur)?
+  depots.visites.ajouter_visite(trouve.id Some(publie.id) contenu.maintenant())
   document = unwrap_or(depots.articles.contenu_de(publie.id) documents.vide())
   adresse = "/blog/{trouve.slug}/{publie.slug}"
-  cadre({
+  cadre_blog(depots trouve {
     title: publie.title
     url: adresse
     type: "article"
-    json_ld: {"@context": "https://schema.org" "@type": "BlogPosting" headline: publie.title datePublished: publie.publish_at}
+    json_ld: seo.donnees_article(trouve publie)
   } [
+    nav({"aria-label": "Fil d'Ariane"} ol([
+      li(a({href: "/"} "Accueil"))
+      li(a({href: "/blog/{trouve.slug}"} trouve.name))
+      li({"aria-current": "page"} publie.title)
+    ]))
     article([h1(publie.title) documents.vue(document)])
+    avis
     p(a({href: "/blog/{trouve.slug}"} "Tous les articles de {trouve.name}"))
   ])
 end
@@ -52,7 +83,7 @@ fn classe(depots rayon req)
   rangee = ok_or(rayon.classe_par_adresse(trouve.id req.params.classe) :not_found)?
   billets = depots.articles.articles_publics_parmi(trouve.id rayon.articles_classes(rangee.id) contenu.maintenant())
   liens = billets.map(fn(b) = li(a({href: "/blog/{trouve.slug}/{b.slug}"} b.title)))
-  cadre({title: "{rangee.name} - {trouve.name}"} [
+  cadre_blog(depots trouve {title: "{rangee.name} - {trouve.name}"} [
     h1(rangee.name)
     liste_ou(liens "Aucun article publié.")
     p(a({href: "/blog/{trouve.slug}"} "Tous les articles de {trouve.name}"))
@@ -63,7 +94,7 @@ end
 fn libre(depots req)
   trouve = ok_or(depots.blogs.blog_par_adresse(req.params.blog) :not_found)?
   feuille = ok_or(depots.pages.page_publique(trouve.id req.params.page) :not_found)?
-  cadre({title: feuille.title url: "/blog/{trouve.slug}/page/{feuille.slug}"} [
+  cadre_blog(depots trouve {title: feuille.title url: "/blog/{trouve.slug}/page/{feuille.slug}"} [
     article([h1(feuille.title) documents.vue(feuille.content)])
     p(a({href: "/blog/{trouve.slug}"} trouve.name))
   ])

@@ -1,0 +1,7 @@
+/* Documentation : sections marquées et code bien visible. */
+:root { --font: system-ui, sans-serif; --radius: 4px; }
+main { max-width: 56rem; margin-inline: auto; }
+article h2 { border-bottom: 1px solid var(--line); padding-bottom: .3rem; margin-top: 2.5rem; }
+pre { overflow-x: auto; border-left: 4px solid var(--accent); }
+blockquote { border-left: 4px solid var(--line); margin-inline: 0; padding-left: 1rem; }
+img { max-width: 100%; height: auto; }

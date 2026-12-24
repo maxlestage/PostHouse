@@ -1,0 +1,54 @@
+# Notifications et signalements : usage, et isolation entre comptes.
+
+## Ada publie un article, Bob le commente.
+fn article_commente()
+  client.login("ada@example.com")
+  blog = client.post("/api/v1/blogs" {json: {name: "Journal" slug: "journal"}}).json
+  billet = client.post("/api/v1/blogs/{blog.id}/articles" {json: {title: "Un"}}).json
+  assert_eq(client.post("/api/v1/articles/{billet.id}/publish").status 200)
+  client.login("bob@example.com")
+  avis = client.post("/api/v1/articles/{billet.id}/comments" {json: {content: "Bravo"}})
+  assert_eq(avis.status 201)
+  {blog: blog billet: billet avis: avis.json}
+end
+
+test "l'auteur est prévenu d'un commentaire, et lui seul"
+  cree = article_commente()
+  assert_eq(client.get("/api/v1/notifications").json.items [])
+  client.login("ada@example.com")
+  recues = client.get("/api/v1/notifications").json.items
+  assert_eq(len(recues) 1)
+  assert_eq(recues[0].type "comment.created")
+  assert_eq(recues[0].payload.comment_id cree.avis.id)
+  route = "/api/v1/notifications/{recues[0].id}/read"
+  client.login("bob@example.com")
+  assert_eq(client.post(route).status 404)
+  client.login("ada@example.com")
+  lue = client.post(route)
+  assert_eq(lue.status 200)
+  assert(lue.json.read_at != None "la date de lecture est notée")
+end
+
+test "son propre commentaire ne prévient pas l'auteur"
+  cree = article_commente()
+  client.login("ada@example.com")
+  assert_eq(client.post("/api/v1/articles/{cree.billet.id}/comments" {json: {content: "Merci"}}).status 201)
+  assert_eq(len(client.get("/api/v1/notifications").json.items) 1)
+end
+
+test "un commentaire public se signale une fois, à ceux qui modèrent"
+  cree = article_commente()
+  route = "/api/v1/comments/{cree.avis.id}/report"
+  client.login("carol@example.com")
+  assert_eq(client.post(route {json: {reason: "Injure"}}).status 404)
+  client.login("ada@example.com")
+  assert_eq(client.post("/api/v1/comments/{cree.avis.id}/moderate" {json: {status: "approved"}}).status 200)
+  client.login("carol@example.com")
+  assert_eq(client.post(route {json: {reason: "  "}}).status 422)
+  assert_eq(client.post(route {json: {reason: "Injure"}}).status 201)
+  assert_eq(client.post(route {json: {reason: "Injure"}}).status 409)
+  assert_eq(client.get("/api/v1/blogs/{cree.blog.id}/reports").status 404)
+  client.login("ada@example.com")
+  signales = client.get("/api/v1/blogs/{cree.blog.id}/reports").json.items
+  assert_eq(signales.map(fn(s) = s.reason) ["Injure"])
+end

@@ -1,0 +1,44 @@
+# La page de recherche d'un blog, lisible sans JavaScript.
+
+use "pages.ry" as pages
+use "../../crates/blog-content/application/services/articles.ry" as contenu
+use "../../crates/blog-search/application/services/recherche.ry" as recherche
+use "../../crates/blog-search/domain/rules/moteur.ry" as moteur
+
+fn passage(question texte) = p(moteur.extrait(question texte).map(fn(paire) = if paire[1]
+  then fragment(mark(paire[0]) " ")
+  else "{paire[0]} "))
+
+fn trouvaille(question fiche) = li([
+  a({href: fiche.adresse} fiche.titre)
+  passage(question fiche.texte)
+])
+
+fn bilan(question trouvees)
+  if question == "" then return ()
+  if is_empty(trouvees) then return p({role: "status"} "Aucun résultat pour « {question} ».")
+  section([
+    p({role: "status"} "{len(trouvees)} résultat(s) pour « {question} ».")
+    ol(trouvees.map(fn(f) = trouvaille(question f)))
+  ])
+end
+
+fn resultats(depots req)
+  carnet = ok_or(depots.blogs.blog_par_adresse(req.params.blog) :not_found)?
+  question = take(trim(unwrap_or(get(req.query "q") "")) 200)
+  tri = unwrap_or(get(req.query "sort") "")
+  trouvees = recherche.chercher(depots carnet question tri contenu.maintenant())
+  pages.cadre_blog(depots carnet {title: "Recherche - {carnet.name}" noindex: true} [
+    h1("Rechercher dans {carnet.name}")
+    form({method: "get" action: "/search/{carnet.slug}" role: "search"} [
+      label(["Mots à chercher" h("input" {type: "search" name: "q" value: question maxlength: 200})])
+      label(["Trier par" h("select" {name: "sort"} [
+        h("option" {value: "" selected: tri != "date"} "Pertinence")
+        h("option" {value: "date" selected: tri == "date"} "Date")
+      ])])
+      button("Rechercher")
+    ])
+    bilan(question trouvees)
+    p(a({href: "/blog/{carnet.slug}"} "Retour à {carnet.name}"))
+  ])
+end

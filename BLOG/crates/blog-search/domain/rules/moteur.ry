@@ -1,0 +1,96 @@
+# Le moteur de recherche interne. Il ne connaît ni la base ni les blogs : il
+# reçoit des fiches `{titre texte etiquettes ...}` et rend les meilleures.
+# En changer, c'est donner un autre module avec la même fonction `classer`.
+
+use "../../../blog-content/domain/rules/slug.ry" as slugs
+
+fn normaliser(texte) = slugs.sans_accents(lower(texte))
+
+## Les mots d'un texte, sans accents : « L'été » donne `l` et `ete`.
+fn mots(texte) = words(replace_all(normaliser(texte) "['’-]" " "))
+
+## Vrai si une lettre changée, ajoutée ou oubliée sépare les deux mots.
+fn une_faute?(a b)
+  if a == b then return true
+  if a == "" or b == "" then return len(a) + len(b) <= 1
+  if take(a 1) == take(b 1) then return une_faute?(drop(a 1) drop(b 1))
+  drop(a 1) == drop(b 1) or drop(a 1) == b or a == drop(b 1)
+end
+
+## Ce que vaut un mot du texte pour un mot cherché. Les mots courts ne
+## tolèrent pas de faute : ils se ressemblent trop.
+fn valeur(cherche mot)
+  if mot == cherche then return 4
+  if len(cherche) >= 3 and starts_with(mot cherche) then return 2
+  if len(cherche) >= 4 and une_faute?(cherche mot) then return 1
+  0
+end
+
+fn meilleure(cherche liste) = fold(liste 0 fn(haut mot) = max(haut valeur(cherche mot)))
+
+## La note d'une fiche, ou 0 si un des mots cherchés n'y est pas.
+fn note(cherches fiche)
+  titre = mots(fiche.titre)
+  etiquettes = mots(fiche.etiquettes)
+  texte = mots(fiche.texte)
+  notes = cherches.map(fn(c) = 5 * meilleure(c titre) + 3 * meilleure(c etiquettes) + meilleure(c texte))
+  if any(notes fn(n) = n == 0) then 0 else sum(notes)
+end
+
+## Une question entre guillemets cherche l'expression exacte.
+fn expression?(question) = len(question) > 2 and starts_with(question "\"") and ends_with(question "\"")
+
+fn contient_expression?(cherches fiche)
+  suite = " " + join(cherches " ") + " "
+  any([fiche.titre fiche.etiquettes fiche.texte] fn(t) = contains(" " + join(mots(t) " ") + " " suite))
+end
+
+## Les fiches trouvées, de la plus pertinente à la moins pertinente.
+fn classer(question fiches)
+  propre = trim(question)
+  cherches = mots(propre)
+  if is_empty(cherches) then return []
+  exacte = expression?(propre)
+  notees = fiches.map(fn(f) = {..f note: note(cherches f)})
+  gardees = notees.filter(fn(f) = f.note > 0 and (not exacte or contient_expression?(cherches f)))
+  sort_by(gardees fn(f) = 0 - f.note)
+end
+
+fn touche?(cherches mot) = any(mots(mot) fn(m) = any(cherches fn(c) = valeur(c m) > 0))
+
+## Un extrait autour du premier mot trouvé : des paires `[mot trouvé?]`.
+fn extrait(question texte)
+  cherches = mots(question)
+  liste = split_by(trim(texte) "\\s+")
+  premier = unwrap_or(find_index(liste fn(m) = touche?(cherches m)) 0)
+  debut = max(0 premier - 8)
+  slice(liste debut min(len(liste) debut + 30)).map(fn(m) = [m touche?(cherches m)])
+end
+
+fiches_test = [
+  {titre: "Jardin d'été" texte: "Planter des tomates au soleil" etiquettes: "Nature"}
+  {titre: "Cuisine" texte: "Une salade de tomates du jardin" etiquettes: "Recettes"}
+]
+
+test "le titre compte plus que le texte, sans accents ni casse"
+  assert_eq(classer("JARDIN" fiches_test).map(fn(f) = f.titre) ["Jardin d'été" "Cuisine"])
+  assert_eq(classer("ete" fiches_test).map(fn(f) = f.titre) ["Jardin d'été"])
+end
+
+test "une faute de frappe est tolérée, pas deux"
+  assert(une_faute?("tomate" "tomatte") "une lettre en trop")
+  assert(une_faute?("tomate" "tomete") "une lettre changée")
+  assert(not une_faute?("tomate" "tamete") "deux lettres changées")
+  assert_eq(len(classer("salede" fiches_test)) 1)
+end
+
+test "tous les mots sont exigés, et une expression garde leur ordre"
+  assert_eq(classer("tomates voiture" fiches_test) [])
+  assert_eq(len(classer("\"salade de tomates\"" fiches_test)) 1)
+  assert_eq(classer("\"tomates de salade\"" fiches_test) [])
+  assert_eq(classer("  " fiches_test) [])
+end
+
+test "l'extrait marque les mots trouvés"
+  assert_eq(extrait("salade" "Une salade verte") [["Une" false] ["salade" true] ["verte" false]])
+end

@@ -1,0 +1,9 @@
+/* Minimal : le texte, et rien d'autre. */
+:root { --radius: 0; --line: transparent; }
+main { max-width: 38rem; margin-inline: auto; }
+h1 { font-size: 1.6rem; font-weight: 600; }
+main > ul { padding: 0; list-style: none; }
+main > ul > li { margin-block: .5rem; }
+article { line-height: 1.8; }
+img { max-width: 100%; height: auto; }
+pre { overflow-x: auto; }

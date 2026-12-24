@@ -1,0 +1,37 @@
+# La modération : les commentaires d'un blog qui attendent une décision.
+
+use "studio.ry" as studio
+use "../../crates/blog-identifiers/src/lib.ry" as ids
+use "../../crates/blog-comments/application/services/commentaires.ry" as service
+
+fn decision(blog_id commentaire statut texte) = form({method: "post" action: "/studio/blogs/{blog_id}/comments/{commentaire.id}"} [
+  h("input" {type: "hidden" name: "status" value: statut})
+  button(texte)
+])
+
+fn file(depots req)
+  compte = studio.moi(req)?
+  id = ids.blog_id(req.params.id)?
+  attente = service.a_moderer(depots compte id)?
+  lignes = attente.map(fn(c) = li([
+    p(c.content)
+    div({class: "row"} [
+      decision(id.valeur c "approved" "Approuver")
+      decision(id.valeur c "rejected" "Refuser")
+    ])
+  ]))
+  studio.cadre({title: "Commentaires à modérer"} [
+    h1("Commentaires à modérer")
+    if is_empty(lignes) then p("Rien n'attend.") else ul(lignes)
+    p(a({href: "/studio/blogs/{id.valeur}"} "Retour au blog"))
+  ])
+end
+
+fn decider(depots req)
+  compte = studio.moi(req)?
+  id = ids.blog_id(req.params.id)?
+  numero = lower(req.params.comment)
+  if not ids.uuid?(numero) then return Err({status: 404 error: "COMMENT_NOT_FOUND"})
+  service.moderer(depots compte numero studio.champ(req "status"))?
+  redirect("/studio/blogs/{id.valeur}/comments")
+end
