@@ -36,6 +36,7 @@ use "crates/blog-identity/adapters/nuage/adresses.ry" as adresses_nuage
 use "crates/blog-newsletter/adapters/nuage/newsletter.ry" as newsletter_nuage
 use "crates/blog-api/src/courrier.ry" as file_courriels
 use "crates/blog-api/src/newsletter.ry" as newsletters
+use "crates/blog-api/src/comptes.ry" as comptes
 use "interfaces/public/courrier.ry" as liens_courriel
 use "interfaces/administration/courrier.ry" as studio_courriel
 use "interfaces/public/pages.ry" as pages
@@ -124,7 +125,7 @@ app("BLOG")
     newsletter_nuage.newsletter_templates
     newsletter_nuage.newsletter_campaigns
   ])
-  |> mount("/api/v1" file_courriels.ajouter(newsletters.ajouter(publication.ajouter(administration.ajouter(transferts.ajouter(themes.ajouter(medias.ajouter(redirections.ajouter(communaute.ajouter(routes.api(depots) depots) depots) depots) depots) depots) depots) depots) depots) depots))
+  |> mount("/api/v1" comptes.ajouter(file_courriels.ajouter(newsletters.ajouter(publication.ajouter(administration.ajouter(transferts.ajouter(themes.ajouter(medias.ajouter(redirections.ajouter(communaute.ajouter(routes.api(depots) depots) depots) depots) depots) depots) depots) depots) depots) depots) depots))
   |> on_ws("/ws/v1/notifications" canal.suivre {max_message: 1024})
   |> on_get("/" fn(req) = pages.accueil(depots req))
   |> on_get("/blog/:blog" fn(req) = pages.blog(depots req))
