@@ -1,5 +1,5 @@
-# Les e-mails sans service SMTP : rien ne part, rien ne casse, et tout est
-# dit. L'envoi réel est testé par tests/end_to_end/courriels.py.
+# Les e-mails sans service SMTP : tout reste en attente, rien ne casse, et
+# le studio le dit. L'envoi réel est testé par tests/end_to_end/courriels.py.
 
 fn messages()
   client.login({email: "chef@example.com" admin: true})
@@ -23,41 +23,44 @@ test "l'administration dit que l'envoi n'est pas configuré"
   assert(ecran.body.contains("pas configuré") "le studio le dit")
 end
 
-test "un mot de passe oublié est noté non envoyé"
+test "un mot de passe oublié reste en attente"
   client.login("ada@example.com")
   client.logout()
   assert_eq(client.post("/forgot-password" {form: {email: "ada@example.com"}}).status 200)
   etat = messages()
   assert_eq(etat.sent 0)
-  assert_eq(etat.not_sent 1)
+  assert_eq(etat.queued 1)
   assert_eq(etat.items[0].kind "password.reset")
   assert_eq(etat.items[0].recipient "ada@example.com")
-  assert_eq(etat.items[0].status "not_sent")
+  assert_eq(etat.items[0].status "queued")
 end
 
 test "la vérification d'adresse ne prétend pas être partie"
   client.login("ada@example.com")
   assert_eq(client.post("/studio/emails/verify").status 303)
   assert(client.get("/studio/emails").body.contains("pas vérifiée") "l'adresse reste à vérifier")
-  assert_eq(messages().items[0].status "not_sent")
+  assert_eq(messages().items[0].status "queued")
 end
 
-test "une campagne reste un brouillon"
+test "une campagne sans abonné confirmé reste un brouillon"
   cree = campagne_de_ada()
   envoi = client.post("/api/v1/newsletter/campaigns/{cree.campagne.id}/send")
-  assert_eq(envoi.status 409)
-  assert_eq(envoi.json.error.code "MAIL_NOT_CONFIGURED")
+  assert_eq(envoi.status 422)
+  assert_eq(envoi.json.error.code "NO_SUBSCRIBERS")
   assert_eq(client.get("/api/v1/newsletter/campaigns/{cree.campagne.id}/statistics").json.status "draft")
   assert_eq(client.get("/studio/blogs/{cree.blog.id}/newsletter").status 200)
 end
 
-test "les inscriptions sont fermées et la file d'envoi n'existe pas"
+test "une inscription est reçue, et sa confirmation attend"
   cree = campagne_de_ada()
   client.logout()
-  page = client.get("/newsletter/lists/{cree.liste.id}")
-  assert(page.body.contains("fermées") "la page le dit")
-  assert_eq(client.post("/newsletter/lists/{cree.liste.id}" {form: {email: "bob@example.com" consent: "yes"}}).status 409)
+  assert_eq(client.get("/newsletter/lists/{cree.liste.id}").status 200)
+  assert_eq(client.post("/newsletter/lists/{cree.liste.id}" {form: {email: "bob@example.com" consent: "yes"}}).status 200)
   assert_eq(client.post("/api/v1/mail/next").status 404)
+  attente = messages().items.filter(fn(m) = m.kind == "newsletter.confirm")
+  assert_eq(len(attente) 1)
+  assert_eq(attente[0].recipient "bob@example.com")
+  assert_eq(attente[0].status "queued")
 end
 
 test "la newsletter d'un autre blog est hors d'atteinte"

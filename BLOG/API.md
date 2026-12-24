@@ -133,7 +133,7 @@ Pour les administrateurs de l'installation seulement.
 | POST | `/newsletter/campaigns/{id}/schedule` | `send_at`, avec son fuseau |
 | GET | `/newsletter/campaigns/{id}/statistics` | en attente, transmis, en échec |
 
-Sans SMTP, l'envoi et la programmation répondent `409 MAIL_NOT_CONFIGURED` et la campagne reste un brouillon. Un modèle est un texte à recopier dans une campagne.
+Sans SMTP, les messages restent en attente dans la file. Une campagne sans abonné confirmé répond `422 NO_SUBSCRIBERS`. Un modèle est un texte à recopier dans une campagne.
 
 `/mail/next` et `/mail/{id}/result` sont réservées à `blog-worker`.
 

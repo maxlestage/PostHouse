@@ -15,7 +15,7 @@ sudo APP_URL=https://blog.example.com PORT=3000 bash scripts/install.sh
 
 ## Activer les e-mails
 
-BLOG marche sans service d'e-mail. Les messages sont alors notés « non envoyés », sans leur texte, dans la page **E-mails** du studio et dans le journal. Ils ne partiront pas plus tard.
+BLOG marche sans service d'e-mail. Les messages restent alors en attente, ce que disent la page **E-mails** du studio et le journal. Ils partiront quand l'envoi sera configuré, sauf les liens périmés : une heure pour un mot de passe, un jour pour une vérification d'adresse.
 
 Pour activer l'envoi, ajoutez ces lignes à `/etc/blog.env`, puis lancez `sudo blog restart` :
 

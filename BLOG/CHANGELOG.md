@@ -11,7 +11,7 @@ Développement en cours : aucune version n'a encore été publiée.
 - Pages personnalisées, catégories et tags.
 - Studio et éditeur par blocs, avec sauvegarde automatique, historique et images.
 - Images : dépôt, droits, usages.
-- E-mails par SMTP configurable : vérification d'adresse, mot de passe oublié, notifications. Sans SMTP, le site marche et les messages sont notés « non envoyés ».
+- E-mails par SMTP configurable : vérification d'adresse, mot de passe oublié, notifications. Sans SMTP, le site marche et les messages restent en attente.
 - Newsletter : listes, inscription confirmée, segments, modèles, campagnes, programmation, désinscription, statistiques.
 - Conditions de publication, choisies pour chaque blog.
 - Recommandations d'articles proches, et journal de sécurité des accès refusés.

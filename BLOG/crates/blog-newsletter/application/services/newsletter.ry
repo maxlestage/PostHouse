@@ -12,8 +12,6 @@ consentement = "J'accepte de recevoir la newsletter de ce blog par e-mail."
 
 fn absent() = Err({status: 404 error: "NEWSLETTER_NOT_FOUND"})
 
-fn sans_smtp() = Err({status: 409 error: "MAIL_NOT_CONFIGURED"})
-
 fn exiger(depots compte blog_id) = match depots.blogs.role_de(blog_id compte)
   None -> Err({status: 404 error: "BLOG_NOT_FOUND"})
   Some(role) -> if roles.autorise?(role "blog.update") then Ok(role) else Err({status: 403 error: "FORBIDDEN"})
@@ -74,7 +72,6 @@ fn demander_confirmation(depots abonne) = envoi.deposer(depots {
 ## est la même : elle ne dit pas qui est abonné.
 fn inscrire(depots liste_id adresse)
   liste = ok_or(depots.newsletter.liste_par_id(liste_id) {status: 404 error: "NEWSLETTER_NOT_FOUND"})?
-  if not depots.courriels.envoi_actif then return sans_smtp()
   propre = lower(trim(adresse))
   if not reglages.adresse_valide?(propre) then return Err({status: 422 error: "INVALID_PARAMETER"})
   connu = depots.newsletter.abonne_de(liste.id propre)
@@ -122,7 +119,6 @@ end
 
 fn programmer(depots compte id date)
   campagne = campagne_geree(depots compte id)?
-  if not depots.courriels.envoi_actif then return sans_smtp()
   if campagne.status == "queued" then return Err({status: 409 error: "INVALID_STATE"})
   heure = articles.date_utc(date)?
   depots.newsletter.programmer_campagne(campagne.id heure)
@@ -151,11 +147,8 @@ fn mettre_en_file(depots campagne)
   Ok(len(abonnes))
 end
 
-## Tout part dans la file, ou rien. Sans SMTP, la campagne reste un brouillon.
-fn lancer(depots campagne)
-  if not depots.courriels.envoi_actif then return sans_smtp()
-  depots.newsletter.ensemble(fn() = mettre_en_file(depots campagne))
-end
+## Tout entre dans la file, ou rien. Sans SMTP, les messages y attendent.
+fn lancer(depots campagne) = depots.newsletter.ensemble(fn() = mettre_en_file(depots campagne))
 
 fn envoyer(depots compte id)
   campagne = campagne_geree(depots compte id)?

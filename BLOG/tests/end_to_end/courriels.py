@@ -199,6 +199,15 @@ def parcours(dossier):
     print("  ok : plus aucun abonné, plus aucun envoi", flush=True)
 
 
+def demander_sans_smtp():
+    print("Sans SMTP", flush=True)
+    dora = Visiteur()
+    dora.creer_compte("Dora", "dora@example.com", "mot-de-passe-de-dora-42")
+    verifier(dora.lire("/studio")[0] == 200, "le studio s'ouvre sans SMTP")
+    verifier("en attente" in dora.lire("/studio/emails")[1], "le studio dit que les messages attendent")
+    verifier(Visiteur().formulaire("/forgot-password", email="dora@example.com")[0] == 200, "la demande est reçue")
+
+
 def repond():
     try:
         return Visiteur().lire("/health")[0] == 200
@@ -229,9 +238,21 @@ def main():
     try:
         faux = [sys.executable, str(copie / "tests/support/faux_smtp.py"), str(PORT_SMTP), str(messages)]
         processus.append(subprocess.Popen(faux))
-        processus.append(subprocess.Popen(["facile", "serve", ".", "--port", str(PORT)], cwd=copie, env=reglages))
+        servir = ["facile", "serve", ".", "--port", str(PORT)]
+        # D'abord sans SMTP : le message attend, puis part une fois SMTP configuré.
+        sans_smtp = {nom: valeur for nom, valeur in reglages.items() if not nom.startswith("SMTP_")}
+        premier = subprocess.Popen(servir, cwd=copie, env=sans_smtp)
+        processus.append(premier)
+        attendre(repond, "le démarrage de BLOG sans SMTP")
+        demander_sans_smtp()
+        verifier(not recus(messages), "rien n'est parti sans SMTP")
+        premier.terminate()
+        premier.wait(timeout=30)
+        processus.append(subprocess.Popen(servir, cwd=copie, env=reglages))
         attendre(repond, "le démarrage de BLOG")
         processus.append(subprocess.Popen(["bash", str(copie / "scripts/blog-worker")], cwd=copie, env=reglages))
+        message = courrier(messages, "dora@example.com", "Choisir un nouveau mot de passe")
+        verifier("/reset-password" in message["texte"], "le message en attente part avec son lien")
         parcours(messages)
     finally:
         for lance in reversed(processus):

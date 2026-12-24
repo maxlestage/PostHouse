@@ -14,7 +14,6 @@ fn phrase(code) = match code
   "NOTIFICATION_NOT_FOUND" -> Some("Notification introuvable.")
   "PUBLICATION_RULES" -> Some("L'article ne remplit pas les conditions de publication de ce blog.")
   "NEWSLETTER_NOT_FOUND" -> Some("Newsletter introuvable.")
-  "MAIL_NOT_CONFIGURED" -> Some("L'envoi d'e-mails n'est pas configuré.")
   "WEBHOOK_NOT_FOUND" -> Some("Webhook introuvable.")
   "WEBHOOKS_NOT_CONFIGURED" -> Some("L'envoi des webhooks n'est pas encore disponible.")
   "TOO_MANY_WEBHOOKS" -> Some("Ce blog a déjà dix webhooks.")

@@ -60,7 +60,6 @@ end
 
 fn formulaire(depots req)
   liste = liste_demandee(depots req)?
-  if not depots.courriels.envoi_actif then return message(liste.name "Les inscriptions sont fermées pour le moment.")
   pages.cadre({title: liste.name noindex: true} [
     h1(liste.name)
     form({method: "post" action: "/newsletter/lists/{liste.id}"} [
@@ -76,5 +75,5 @@ fn inscrire(depots req)
   recu = req.form()
   if get(recu "consent") != Some("yes") then return Err({status: 422 error: "INVALID_PARAMETER"})
   service.inscrire(depots liste.id unwrap_or(get(recu "email") ""))?
-  message("Vérifiez vos e-mails" "Si cette adresse peut être inscrite, un lien de confirmation lui est envoyé.")
+  message("Vérifiez vos e-mails" "Si cette adresse peut être inscrite, un lien de confirmation lui sera envoyé.")
 end

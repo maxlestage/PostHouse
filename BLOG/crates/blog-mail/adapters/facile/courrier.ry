@@ -8,7 +8,8 @@ outgoing_emails = model("outgoing_emails" {
   body: :text
   unsubscribe_url: :text
   campaign_id: :text
-  status: field(:text {one_of: ["queued" "sending" "sent" "failed" "not_sent"] default: "queued"})
+  status: field(:text {one_of: ["queued" "sending" "sent" "failed" "expired" "not_sent"] default: "queued"})
+  expires_at: :datetime
   attempts: field(:int {default: 0})
   next_at: :datetime
 } {id: :uuid index: [[:status :next_at]]})
@@ -25,6 +26,14 @@ fn reserver(heure bail)
   Ok(if pris == 1 then Some({..courriel attempts: courriel.attempts + 1}) else None)
 end
 
+## Un lien périmé ne part plus, et son texte est effacé. Un envoi en cours
+## garde sa réservation ; interrompu, il expire comme les autres.
+fn retirer_perimes(heure)
+  libres = outgoing_emails |> where(:status :in ["queued" "sending"]) |> where(:next_at "<=" heure)
+  perimes = libres |> where(:expires_at "<=" heure)
+  db.update_where(perimes {status: "expired" body: None next_at: None})
+end
+
 fn compte_de(statut) = db.count(outgoing_emails |> where(:status statut))
 
 fn compte_de_campagne(campagne statut)
@@ -36,6 +45,7 @@ depot = {
   ajouter_courriel: fn(courriel) = db.insert(outgoing_emails courriel)
   ajouter_courriels: fn(liste) = db.insert_all(outgoing_emails liste)
   courriel_par_id: fn(id) = db.find(outgoing_emails id)
+  fermer_perimes: fn(heure) = retirer_perimes(heure)
   courriel_suivant: fn(heure bail) = reserver(heure bail)
   remettre_courriel: fn(id heure) = db.update(outgoing_emails id {status: "queued" next_at: heure})
   clore_courriel: fn(id statut) = db.update(outgoing_emails id {status: statut body: None unsubscribe_url: None next_at: None})

@@ -8,7 +8,10 @@ fn deriver(secret graine)
   sha256("{secret}:{interieur}")
 end
 
-fn nouveau() = deriver(reglages.jeton uuid())
+## Sans service d'envoi, la clé de l'application joue le même rôle.
+cle = if reglages.jeton_valide?(reglages.jeton) then reglages.jeton else reglages.lire("APP_KEY")
+
+fn nouveau() = deriver(cle uuid())
 
 test "un jeton dépend du secret et de sa graine"
   assert_eq(len(deriver("secret" "a")) 64)

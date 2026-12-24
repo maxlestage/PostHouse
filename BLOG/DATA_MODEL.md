@@ -48,7 +48,7 @@ erDiagram
 | `bookmarks` | `user_id`, `article_id` | les deux |
 | `follows` | `follower_id`, `followed_id` | les deux |
 | `notifications` | `user_id`, `type`, `payload`, `read_at` | |
-| `outgoing_emails` | `recipient`, `kind`, `subject`, `body`, `unsubscribe_url`, `campaign_id`, `status`, `attempts`, `next_at` | |
+| `outgoing_emails` | `recipient`, `kind`, `subject`, `body`, `unsubscribe_url`, `campaign_id`, `status`, `expires_at`, `attempts`, `next_at` | |
 | `email_addresses` | `user_id`, `email`, `token_hash`, `expires_at`, `verified_at`, `muted` | |
 | `newsletter_lists` | `blog_id`, `name` | blog et nom |
 | `newsletter_subscribers` | `list_id`, `email`, `status`, `segment`, `token`, `consent_at`, `consent_text` | liste et adresse |
