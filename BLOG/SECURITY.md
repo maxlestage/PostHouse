@@ -21,6 +21,9 @@ Aucun audit de sécurité indépendant n'a été fait.
 | Sauvegardes | chiffrées, avec un manifeste SHA-256 |
 | Journal d'audit | compte, méthode, chemin et statut ; jamais le contenu |
 | Journal de sécurité | les accès refusés (`401`, `403`), avec les mêmes champs |
+| Liens reçus par e-mail | jetons dérivés d'une clé secrète, masqués dans les journaux ; ouvrir un lien ne suffit pas, il faut valider |
+| Compte SMTP | dans `/etc/blog.env`, jamais sur la ligne de commande ni dans les journaux |
+| File d'envoi | protégée par `MAIL_WORKER_TOKEN` ; le texte d'un message est effacé après l'envoi ou l'abandon |
 | Processus | utilisateur système `blog`, clés dans `/etc/blog.env` |
 
 ## Ce qui n'est pas couvert

@@ -1,0 +1,76 @@
+# Les e-mails sans service SMTP : rien ne part, rien ne casse, et tout est
+# dit. L'envoi réel est testé par tests/end_to_end/courriels.py.
+
+fn messages()
+  client.login({email: "chef@example.com" admin: true})
+  client.get("/api/v1/admin/mail").json
+end
+
+fn campagne_de_ada()
+  client.login("ada@example.com")
+  blog = client.post("/api/v1/blogs" {json: {name: "Journal" slug: "journal"}}).json
+  liste = client.post("/api/v1/blogs/{blog.id}/newsletter/lists" {json: {name: "Lettre"}})
+  assert_eq(liste.status 201)
+  campagne = client.post("/api/v1/newsletter/lists/{liste.json.id}/campaigns" {json: {subject: "Bonjour" body: "Texte"}})
+  assert_eq(campagne.status 201)
+  {blog: blog liste: liste.json campagne: campagne.json}
+end
+
+test "l'administration dit que l'envoi n'est pas configuré"
+  assert_eq(messages().configured false)
+  ecran = client.get("/studio/emails")
+  assert_eq(ecran.status 200)
+  assert(ecran.body.contains("pas configuré") "le studio le dit")
+end
+
+test "un mot de passe oublié est noté non envoyé"
+  client.login("ada@example.com")
+  client.logout()
+  assert_eq(client.post("/forgot-password" {form: {email: "ada@example.com"}}).status 200)
+  etat = messages()
+  assert_eq(etat.sent 0)
+  assert_eq(etat.not_sent 1)
+  assert_eq(etat.items[0].kind "password.reset")
+  assert_eq(etat.items[0].recipient "ada@example.com")
+  assert_eq(etat.items[0].status "not_sent")
+end
+
+test "la vérification d'adresse ne prétend pas être partie"
+  client.login("ada@example.com")
+  assert_eq(client.post("/studio/emails/verify").status 303)
+  assert(client.get("/studio/emails").body.contains("pas vérifiée") "l'adresse reste à vérifier")
+  assert_eq(messages().items[0].status "not_sent")
+end
+
+test "une campagne reste un brouillon"
+  cree = campagne_de_ada()
+  envoi = client.post("/api/v1/newsletter/campaigns/{cree.campagne.id}/send")
+  assert_eq(envoi.status 409)
+  assert_eq(envoi.json.error.code "MAIL_NOT_CONFIGURED")
+  assert_eq(client.get("/api/v1/newsletter/campaigns/{cree.campagne.id}/statistics").json.status "draft")
+  assert_eq(client.get("/studio/blogs/{cree.blog.id}/newsletter").status 200)
+end
+
+test "les inscriptions sont fermées et la file d'envoi n'existe pas"
+  cree = campagne_de_ada()
+  client.logout()
+  page = client.get("/newsletter/lists/{cree.liste.id}")
+  assert(page.body.contains("fermées") "la page le dit")
+  assert_eq(client.post("/newsletter/lists/{cree.liste.id}" {form: {email: "bob@example.com" consent: "yes"}}).status 409)
+  assert_eq(client.post("/api/v1/mail/next").status 404)
+end
+
+test "la newsletter d'un autre blog est hors d'atteinte"
+  cree = campagne_de_ada()
+  client.login("mallory@example.com")
+  assert_eq(client.get("/api/v1/blogs/{cree.blog.id}/newsletter/lists").status 404)
+  assert_eq(client.get("/api/v1/newsletter/lists/{cree.liste.id}/subscribers").status 404)
+  assert_eq(client.post("/api/v1/newsletter/campaigns/{cree.campagne.id}/send").status 404)
+  assert_eq(client.get("/studio/blogs/{cree.blog.id}/newsletter").status 404)
+  assert_eq(client.get("/api/v1/admin/mail").status 403)
+end
+
+test "un lien inventé ne vérifie rien"
+  assert_eq(client.post("/verify-email/0123456789abcdef").status 404)
+  assert_eq(client.post("/newsletter/confirm/0123456789abcdef").status 404)
+end

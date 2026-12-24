@@ -17,10 +17,12 @@ La CI fait en plus, sur une machine Linux :
 
 1. un contrôle que FACILE est le seul framework HTTP du code ;
 2. un démarrage réel sur un dossier NUAGE chiffré ;
-3. une installation, une sauvegarde, une restauration après effacement des données, une mise à jour et un retour arrière.
+3. l'envoi des e-mails à un faux serveur SMTP local (`python3 tests/end_to_end/courriels.py`) : vérification, mot de passe oublié, notification, newsletter, désinscription, adresse refusée ;
+4. une installation, une sauvegarde, une restauration après effacement des données, une mise à jour et un retour arrière.
 
 ## Ce qui n'est pas testé
 
+- L'envoi par un vrai service SMTP, avec chiffrement et mot de passe.
 - L'éditeur et le glisser-déposer dans un vrai navigateur.
 - Une conversation WebSocket complète : seules les règles d'accès le sont.
 - La charge et les budgets de performance.

@@ -1,0 +1,154 @@
+# Le constructeur de pages : un îlot. Il assemble des sections et les envoie
+# à l'API, qui vérifie les droits et le document.
+
+type Message = Titre(texte) | Contenu(id texte) | Texte(id texte) | Auteur(id texte) | Media(id media) | Alt(id texte) | Ajouter(sorte) | Retirer(id) | Placer(id rang) | Tirer(id) | Deposer(id) | Enregistrer | Enregistre(resultat) | Publier | Depublier | Publie(resultat)
+
+sortes = [["hero" "Bannière"] ["recent_articles" "Articles récents"] ["testimonial" "Témoignage"] ["heading" "Titre"] ["paragraph" "Paragraphe"] ["markdown" "Markdown"] ["image" "Image"]]
+
+fn init(props) = {
+  id: props.id
+  titre: props.titre
+  statut: props.statut
+  blocs: props.blocs
+  medias: props.medias
+  serie: 0
+  envoyee: 0
+  sauvegarde: "enregistre"
+  message: ""
+  tire: ""
+}
+
+fn nom_de(sorte) = match find(sortes fn(s) = s[0] == sorte)
+  Some(trouvee) -> trouvee[1]
+  None -> sorte
+end
+
+fn position(blocs id) = find_index(blocs fn(b) = b.id == id)
+
+fn id_libre(blocs n) = if any(blocs fn(b) = b.id == "n{n}") then id_libre(blocs n + 1) else "n{n}"
+
+fn nouveau(id sorte) = match sorte
+  "hero" -> {id: id type: sorte content: "" text: ""}
+  "testimonial" -> {id: id type: sorte content: "" author: ""}
+  "heading" -> {id: id type: sorte level: 2 content: ""}
+  "image" -> {id: id type: sorte media_id: "" alt: "" content: ""}
+  _ -> {id: id type: sorte content: ""}
+end
+
+fn remplacer(blocs id f) = blocs.map(fn(b) = if b.id == id then f(b) else b)
+
+fn deplacer(blocs id rang)
+  dernier = len(blocs) - 1
+  match position(blocs id)
+    Some(i) -> insert_at(remove_at(blocs i) max(0 min(rang dernier)) blocs[i])
+    None -> blocs
+  end
+end
+
+fn change(etat titre blocs) = {..etat titre: titre blocs: blocs serie: etat.serie + 1 sauvegarde: "modifie" message: ""}
+
+fn ajouter(etat sorte)
+  id = id_libre(etat.blocs len(etat.blocs) + 1)
+  with_effects(change(etat etat.titre etat.blocs + [nouveau(id sorte)]) [focus("#s-{id}")])
+end
+
+fn deposer(etat id) = match position(etat.blocs id)
+  Some(rang) -> if etat.tire == "" or etat.tire == id
+    then {..etat tire: ""}
+    else change({..etat tire: ""} etat.titre deplacer(etat.blocs etat.tire rang))
+  None -> etat
+end
+
+fn enregistrer(etat)
+  corps = {
+    title: etat.titre
+    document: {schema_version: 1 type: "document" blocks: etat.blocs}
+  }
+  suivant = {..etat envoyee: etat.serie sauvegarde: "envoi" message: ""}
+  with_effects(suivant [send_json(:patch "/api/v1/pages/{etat.id}" corps Enregistre)])
+end
+
+## Ce qui a changé pendant l'envoi reste à enregistrer.
+fn apres_envoi(etat) = {..etat sauvegarde: if etat.envoyee == etat.serie then "enregistre" else "modifie"}
+
+fn message_de(e) = if type_of(e) == "Record" then unwrap_or(get(e "message") "Erreur") else "{e}"
+
+fn update(etat message) = match message
+  Titre(texte) -> change(etat texte etat.blocs)
+  Contenu(id texte) -> change(etat etat.titre remplacer(etat.blocs id fn(b) = {..b content: texte}))
+  Texte(id texte) -> change(etat etat.titre remplacer(etat.blocs id fn(b) = {..b text: texte}))
+  Auteur(id texte) -> change(etat etat.titre remplacer(etat.blocs id fn(b) = {..b author: texte}))
+  Media(id media) -> change(etat etat.titre remplacer(etat.blocs id fn(b) = {..b media_id: media}))
+  Alt(id texte) -> change(etat etat.titre remplacer(etat.blocs id fn(b) = {..b alt: texte}))
+  Ajouter(sorte) -> ajouter(etat sorte)
+  Retirer(id) -> change(etat etat.titre reject(etat.blocs fn(b) = b.id == id))
+  Placer(id rang) -> with_effects(change(etat etat.titre deplacer(etat.blocs id rang)) [focus("#s-{id}")])
+  Tirer(id) -> {..etat tire: id}
+  Deposer(id) -> deposer(etat id)
+  Enregistrer -> enregistrer(etat)
+  Enregistre(Ok(_)) -> apres_envoi(etat)
+  Enregistre(Err(e)) -> {..etat sauvegarde: "erreur" message: message_de(e)}
+  Publier -> with_effects(etat [send_json(:post "/api/v1/pages/{etat.id}/publish" {} Publie)])
+  Depublier -> with_effects(etat [send_json(:post "/api/v1/pages/{etat.id}/unpublish" {} Publie)])
+  Publie(Ok(recu)) -> {..etat statut: recu.status}
+  Publie(Err(e)) -> {..etat message: message_de(e)}
+end
+
+# ----- la vue -----
+
+fn phrase(sauvegarde) = match sauvegarde
+  "enregistre" -> "Enregistré"
+  "modifie" -> "Modifications à enregistrer"
+  "envoi" -> "Enregistrement..."
+  _ -> "Non enregistré"
+end
+
+fn choix_media(etat bloc) = h("select" {
+  "aria-label": "Image à montrer"
+  on_change: fn(v) = Media(bloc.id v)
+} [h("option" {value: "" selected: bloc.media_id == ""} "Choisir une image")] + etat.medias.map(fn(m) = h("option" {value: m.id selected: m.id == bloc.media_id} m.nom)))
+
+fn complement(etat bloc) = match bloc.type
+  "hero" -> label(["Texte" h("input" {value: bloc.text on_input: fn(v) = Texte(bloc.id v)})])
+  "testimonial" -> label(["Auteur" h("input" {value: bloc.author on_input: fn(v) = Auteur(bloc.id v)})])
+  "image" -> div({class: "row"} [
+    choix_media(etat bloc)
+    label(["Texte alternatif" h("input" {value: bloc.alt on_input: fn(v) = Alt(bloc.id v)})])
+  ])
+  _ -> ()
+end
+
+fn vue_section(etat bloc rang) = li({key: bloc.id class: "card bloc" "data-depot": "oui" on_drop: Deposer(bloc.id)} [
+  div({class: "row"} [
+    span({class: "poignee" draggable: "true" title: "Glisser pour déplacer" "aria-hidden": "true" on_dragstart: Tirer(bloc.id)} "⠿")
+    strong(nom_de(bloc.type))
+    button({type: "button" class: "ghost" disabled: rang == 0 on_click: Placer(bloc.id rang - 1)} "Monter")
+    button({type: "button" class: "ghost" disabled: rang == len(etat.blocs) - 1 on_click: Placer(bloc.id rang + 1)} "Descendre")
+    button({type: "button" class: "ghost" on_click: Retirer(bloc.id)} "Supprimer")
+  ])
+  textarea({
+    id: "s-{bloc.id}"
+    rows: 3
+    value: bloc.content
+    "aria-label": "Contenu de la section {rang + 1}"
+    on_input: fn(v) = Contenu(bloc.id v)
+  } bloc.content)
+  complement(etat bloc)
+])
+
+fn view(etat) = section({class: "editeur"} [
+  div({role: "status"} p("{phrase(etat.sauvegarde)} {etat.message}"))
+  div({class: "row"} [
+    button({type: "button" disabled: etat.sauvegarde == "enregistre" or etat.sauvegarde == "envoi" on_click: Enregistrer} "Enregistrer")
+    a({class: "button ghost" href: "/studio/pages/{etat.id}/preview" target: "_blank" rel: "noopener"} "Aperçu")
+    if etat.statut == "published"
+      then button({type: "button" class: "ghost" on_click: Depublier} "Dépublier")
+      else button({type: "button" class: "ghost" disabled: etat.sauvegarde != "enregistre" on_click: Publier} "Publier")
+    span({class: "muted"} "État : {etat.statut}")
+  ])
+  label(["Titre de la page" h("input" {name: "titre" value: etat.titre on_input: Titre})])
+  ol({class: "blocs"} enumerate(etat.blocs).map(fn(paire) = vue_section(etat paire[1] paire[0])))
+  div({class: "row" role: "group" "aria-label": "Ajouter une section"} sortes.map(fn(s) = button({type: "button" class: "ghost" on_click: Ajouter(s[0])} "+ {s[1]}")))
+])
+
+component = {name: "constructeur" init update view}

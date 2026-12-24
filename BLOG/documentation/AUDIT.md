@@ -42,7 +42,7 @@ FACILE porte le transport HTTP, le routage, l'API REST et les WebSocket, avec so
 | Connexion en JSON (`/api/v1/auth/login`) | aucune fonction `auth.*` documentée ne vérifie un mot de passe | FACILE |
 | Codes de récupération MFA | non documentés | FACILE |
 | Identifiants UUID des comptes | `auth.users` a un `id` entier | FACILE |
-| SMTP | aucune fonction ni socket TCP dans la liste de RYTHME | RYTHME ou FACILE |
+| SMTP | aucune fonction ni socket TCP dans la liste de RYTHME | adaptateur BLOG : `scripts/blog-worker` transmet la file avec `curl` |
 | Tâches périodiques | aucune fonction documentée | programme RYTHME lancé par systemd |
 | Lancement de processus, isolation d'extensions | aucune fonction documentée | RYTHME |
 | Vérification de signature asymétrique | seul HMAC est documenté | RYTHME |

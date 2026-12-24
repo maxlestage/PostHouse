@@ -1,0 +1,181 @@
+# La newsletter d'un blog : inscription confirmée par e-mail, segments,
+# modèles, campagnes, désinscription et statistiques.
+
+use "../../../blog-permissions/domain/rules/roles.ry" as roles
+use "../../../blog-content/application/services/articles.ry" as articles
+use "../../../blog-mail/application/services/envoi.ry" as envoi
+use "../../../blog-mail/src/configuration.ry" as reglages
+use "../../../blog-mail/src/jetons.ry" as jetons
+use "../../../blog-seo/domain/rules/seo.ry" as seo
+
+consentement = "J'accepte de recevoir la newsletter de ce blog par e-mail."
+
+fn absent() = Err({status: 404 error: "NEWSLETTER_NOT_FOUND"})
+
+fn sans_smtp() = Err({status: 409 error: "MAIL_NOT_CONFIGURED"})
+
+fn exiger(depots compte blog_id) = match depots.blogs.role_de(blog_id compte)
+  None -> Err({status: 404 error: "BLOG_NOT_FOUND"})
+  Some(role) -> if roles.autorise?(role "blog.update") then Ok(role) else Err({status: 403 error: "FORBIDDEN"})
+end
+
+## La liste, si ce compte gère son blog. Sinon elle n'existe pas pour lui.
+fn liste_geree(depots compte liste_id)
+  liste = ok_or(depots.newsletter.liste_par_id(liste_id) {status: 404 error: "NEWSLETTER_NOT_FOUND"})?
+  if is_err(exiger(depots compte liste.blog_id)) then return absent()
+  Ok(liste)
+end
+
+fn campagne_geree(depots compte id)
+  campagne = ok_or(depots.newsletter.campagne_par_id(id) {status: 404 error: "NEWSLETTER_NOT_FOUND"})?
+  liste_geree(depots compte campagne.list_id)?
+  Ok(campagne)
+end
+
+fn listes(depots compte blog_id)
+  exiger(depots compte blog_id)?
+  Ok(depots.newsletter.listes_du_blog(blog_id))
+end
+
+fn creer_liste(depots compte blog_id nom)
+  exiger(depots compte blog_id)?
+  depots.newsletter.ajouter_liste(blog_id nom)
+end
+
+fn abonnes(depots compte liste_id)
+  liste = liste_geree(depots compte liste_id)?
+  Ok(depots.newsletter.abonnes_de(liste.id))
+end
+
+fn classer(depots compte liste_id adresse segment)
+  liste = liste_geree(depots compte liste_id)?
+  abonne = ok_or(depots.newsletter.abonne_de(liste.id adresse) {status: 404 error: "NEWSLETTER_NOT_FOUND"})?
+  depots.newsletter.ecrire_abonne(abonne.id {segment: segment})
+end
+
+fn modeles(depots compte blog_id)
+  exiger(depots compte blog_id)?
+  Ok(depots.newsletter.modeles_du_blog(blog_id))
+end
+
+fn creer_modele(depots compte blog_id modele)
+  exiger(depots compte blog_id)?
+  depots.newsletter.ajouter_modele({..modele blog_id: blog_id})
+end
+
+fn demander_confirmation(depots abonne) = envoi.deposer(depots {
+  recipient: abonne.email
+  kind: "newsletter.confirm"
+  subject: "Confirmez votre inscription"
+  body: "Bonjour,\n\nPour recevoir la newsletter, confirmez votre inscription :\n{seo.site}/newsletter/confirm/{abonne.token}\n\nSans confirmation, vous ne recevrez rien."
+})
+
+## Une adresse déjà active ou refusée ne change rien, et la réponse publique
+## est la même : elle ne dit pas qui est abonné.
+fn inscrire(depots liste_id adresse)
+  liste = ok_or(depots.newsletter.liste_par_id(liste_id) {status: 404 error: "NEWSLETTER_NOT_FOUND"})?
+  if not depots.courriels.envoi_actif then return sans_smtp()
+  propre = lower(trim(adresse))
+  if not reglages.adresse_valide?(propre) then return Err({status: 422 error: "INVALID_PARAMETER"})
+  connu = depots.newsletter.abonne_de(liste.id propre)
+  if connu == None then return nouvel_abonne(depots liste propre)
+  abonne = unwrap(connu)
+  if contains(["active" "bounced"] abonne.status) then return Ok(())
+  # Un seul rappel par heure : le formulaire ne sert pas à importuner.
+  if depots.newsletter.confirmation_recente(abonne.id) then return Ok(())
+  depots.newsletter.noter_confirmation(abonne.id)
+  demander_confirmation(depots abonne)?
+  Ok(())
+end
+
+fn nouvel_abonne(depots liste adresse)
+  cree = depots.newsletter.ajouter_abonne({list_id: liste.id email: adresse token: jetons.nouveau() consent_text: consentement})?
+  depots.newsletter.noter_confirmation(cree.id)
+  demander_confirmation(depots cree)?
+  Ok(())
+end
+
+fn par_jeton(depots jeton) = ok_or(depots.newsletter.abonne_par_jeton(lower(jeton)) {status: 404 error: "NEWSLETTER_NOT_FOUND"})
+
+## La date du consentement est celle du clic dans l'e-mail.
+fn confirmer(depots jeton)
+  abonne = par_jeton(depots jeton)?
+  if abonne.status == "active" then return Ok(abonne)
+  if abonne.status == "bounced" then return absent()
+  depots.newsletter.ecrire_abonne(abonne.id {status: "active" consent_at: envoi.heure_dans(0)})
+end
+
+fn desinscrire(depots jeton)
+  abonne = par_jeton(depots jeton)?
+  depots.newsletter.ecrire_abonne(abonne.id {status: "unsubscribed"})
+end
+
+fn campagnes(depots compte blog_id)
+  exiger(depots compte blog_id)?
+  Ok(depots.newsletter.campagnes_de(blog_id))
+end
+
+fn creer_campagne(depots compte liste_id campagne)
+  liste = liste_geree(depots compte liste_id)?
+  depots.newsletter.ajouter_campagne({..campagne list_id: liste.id})
+end
+
+fn programmer(depots compte id date)
+  campagne = campagne_geree(depots compte id)?
+  if not depots.courriels.envoi_actif then return sans_smtp()
+  if campagne.status == "queued" then return Err({status: 409 error: "INVALID_STATE"})
+  heure = articles.date_utc(date)?
+  depots.newsletter.programmer_campagne(campagne.id heure)
+end
+
+fn courriel(campagne abonne)
+  adieu = "{seo.site}/newsletter/unsubscribe/{abonne.token}"
+  {
+    recipient: abonne.email
+    kind: "newsletter"
+    subject: campagne.subject
+    body: "{campagne.body}\n\n--\nSe désinscrire : {adieu}"
+    unsubscribe_url: adieu
+    campaign_id: campagne.id
+    status: "queued"
+    next_at: envoi.heure_dans(0)
+  }
+end
+
+fn mettre_en_file(depots campagne)
+  pris = depots.newsletter.prendre_campagne(campagne.id)?
+  if pris != 1 then return Err({status: 409 error: "INVALID_STATE"})
+  abonnes = depots.newsletter.destinataires(campagne.list_id campagne.segment)
+  if is_empty(abonnes) then return Err({status: 422 error: "NO_SUBSCRIBERS"})
+  depots.courriels.ajouter_courriels(abonnes.map(fn(a) = courriel(campagne a)))?
+  Ok(len(abonnes))
+end
+
+## Tout part dans la file, ou rien. Sans SMTP, la campagne reste un brouillon.
+fn lancer(depots campagne)
+  if not depots.courriels.envoi_actif then return sans_smtp()
+  depots.newsletter.ensemble(fn() = mettre_en_file(depots campagne))
+end
+
+fn envoyer(depots compte id)
+  campagne = campagne_geree(depots compte id)?
+  lancer(depots campagne)
+end
+
+## Les campagnes programmées dont l'heure est passée. Une liste vide attend.
+fn lancer_dues(depots)
+  dues = depots.newsletter.campagnes_dues(envoi.heure_dans(0))
+  resultats = dues.map(fn(c) = lancer(depots c))
+  count(resultats fn(r) = is_ok(r))
+end
+
+fn chiffres(depots compte id)
+  campagne = campagne_geree(depots compte id)?
+  attente = depots.courriels.nombre_de_campagne(id "queued") + depots.courriels.nombre_de_campagne(id "sending")
+  Ok({
+    status: campagne.status
+    queued: attente
+    sent: depots.courriels.nombre_de_campagne(id "sent")
+    failed: depots.courriels.nombre_de_campagne(id "failed")
+  })
+end

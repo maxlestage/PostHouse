@@ -29,6 +29,15 @@ use "crates/blog-audit/application/services/journal.ry" as journal
 use "crates/blog-api/src/administration.ry" as administration
 use "crates/blog-publishing/adapters/nuage/reglages.ry" as reglages_nuage
 use "crates/blog-api/src/publication.ry" as publication
+use "crates/blog-mail/src/configuration.ry" as reglages_courriel
+use "crates/blog-mail/adapters/nuage/courrier.ry" as courrier_nuage
+use "crates/blog-mail/application/services/envoi.ry" as envoi
+use "crates/blog-identity/adapters/nuage/adresses.ry" as adresses_nuage
+use "crates/blog-newsletter/adapters/nuage/newsletter.ry" as newsletter_nuage
+use "crates/blog-api/src/courrier.ry" as file_courriels
+use "crates/blog-api/src/newsletter.ry" as newsletters
+use "interfaces/public/courrier.ry" as liens_courriel
+use "interfaces/administration/courrier.ry" as studio_courriel
 use "interfaces/public/pages.ry" as pages
 use "interfaces/public/recherche.ry" as page_recherche
 use "interfaces/public/commentaires.ry" as avis
@@ -36,8 +45,14 @@ use "interfaces/administration/moderation.ry" as moderation
 use "crates/blog-analytics/adapters/nuage/visites.ry" as visites_nuage
 use "interfaces/administration/statistiques.ry" as statistiques
 use "interfaces/administration/studio.ry" as studio
+use "interfaces/administration/pages.ry" as studio_pages
+
+courriels = {..courrier_nuage.depot envoi_actif: reglages_courriel.active}
 
 depots = {
+  courriels: courriels
+  adresses: adresses_nuage.depot
+  newsletter: newsletter_nuage.depot
   blogs: blogs_nuage.depot
   articles: articles_nuage.depot
   categories: categories_nuage.depot
@@ -45,7 +60,7 @@ depots = {
   pages: pages_nuage.depot
   commentaires: commentaires_nuage.depot
   signalements: signalements_nuage.depot
-  notifications: notifications_nuage.depot
+  notifications: envoi.avec_courriels(notifications_nuage.depot courriels adresses_nuage.depot)
   liens: liens_nuage.depot
   redirections: redirections_nuage.depot
   medias: medias_nuage.depot
@@ -76,7 +91,7 @@ fn en_cas_d_erreur(req statut message) = if starts_with(req.path "/api/")
 app("BLOG")
   |> settings({lang: "fr" base_url: seo.site site_name: "BLOG" session: {store: :kv ttl: 1209600}})
   |> nuage("data")
-  |> auth.accounts({name: "BLOG" home: "/studio"})
+  |> auth.accounts({name: "BLOG" home: "/studio" mailer: fn(lien) = envoi.reinitialiser(depots lien)})
   |> models([
     blogs_nuage.blogs
     blogs_nuage.blog_members
@@ -102,8 +117,14 @@ app("BLOG")
     journal_nuage.audit_logs
     journal_nuage.security_logs
     reglages_nuage.blog_settings
+    courrier_nuage.outgoing_emails
+    adresses_nuage.email_addresses
+    newsletter_nuage.newsletter_lists
+    newsletter_nuage.newsletter_subscribers
+    newsletter_nuage.newsletter_templates
+    newsletter_nuage.newsletter_campaigns
   ])
-  |> mount("/api/v1" publication.ajouter(administration.ajouter(transferts.ajouter(themes.ajouter(medias.ajouter(redirections.ajouter(communaute.ajouter(routes.api(depots) depots) depots) depots) depots) depots) depots) depots))
+  |> mount("/api/v1" file_courriels.ajouter(newsletters.ajouter(publication.ajouter(administration.ajouter(transferts.ajouter(themes.ajouter(medias.ajouter(redirections.ajouter(communaute.ajouter(routes.api(depots) depots) depots) depots) depots) depots) depots) depots) depots) depots))
   |> on_ws("/ws/v1/notifications" canal.suivre {max_message: 1024})
   |> on_get("/" fn(req) = pages.accueil(depots req))
   |> on_get("/blog/:blog" fn(req) = pages.blog(depots req))
@@ -113,6 +134,21 @@ app("BLOG")
   |> on_get("/blog/:blog/page/:page" fn(req) = pages.libre(depots req))
   |> on_get("/media/:id" fn(req) = medias.montrer(depots req))
   |> on_post("/studio/blogs/:id/media" fn(req) = studio.envoyer_image(depots req) [auth.login_required])
+  |> on_get("/verify-email/:token" fn(req) = liens_courriel.demander("email" req))
+  |> on_post("/verify-email/:token" fn(req) = liens_courriel.verifier(depots req))
+  |> on_get("/newsletter/lists/:id" fn(req) = liens_courriel.formulaire(depots req))
+  |> on_post("/newsletter/lists/:id" fn(req) = liens_courriel.inscrire(depots req) [mw.rate_limit(20)])
+  |> on_get("/newsletter/confirm/:token" fn(req) = liens_courriel.demander("confirm" req))
+  |> on_post("/newsletter/confirm/:token" fn(req) = liens_courriel.confirmer(depots req))
+  |> on_get("/newsletter/unsubscribe/:token" fn(req) = liens_courriel.demander("unsubscribe" req))
+  |> on_post("/newsletter/unsubscribe/:token" fn(req) = liens_courriel.desinscrire(depots req))
+  |> on_get("/studio/emails" fn(req) = studio_courriel.etat(depots req) [auth.login_required])
+  |> on_post("/studio/emails/verify" fn(req) = studio_courriel.verifier(depots req) [auth.login_required mw.rate_limit(5)])
+  |> on_post("/studio/emails/notifications" fn(req) = studio_courriel.regler(depots req) [auth.login_required])
+  |> on_get("/studio/blogs/:id/newsletter" fn(req) = studio_courriel.newsletter(depots req) [auth.login_required])
+  |> on_post("/studio/blogs/:id/newsletter/lists" fn(req) = studio_courriel.creer_liste(depots req) [auth.login_required])
+  |> on_post("/studio/blogs/:id/newsletter/campaigns" fn(req) = studio_courriel.creer_campagne(depots req) [auth.login_required])
+  |> on_post("/studio/blogs/:id/newsletter/campaigns/:campaign/send" fn(req) = studio_courriel.envoyer(depots req) [auth.login_required])
   |> on_get("/robots.txt" fn(req) = seo.robots())
   |> on_get("/sitemap.xml" fn(req) = decouverte.index(depots))
   |> on_get("/sitemap/:blog" fn(req) = decouverte.plan(depots req))
@@ -122,6 +158,10 @@ app("BLOG")
   |> on_post("/studio/blogs" fn(req) = studio.creer_blog(depots req) [auth.login_required])
   |> on_get("/studio/blogs/:id" fn(req) = studio.blog(depots req) [auth.login_required])
   |> on_post("/studio/blogs/:id/articles" fn(req) = studio.creer_article(depots req) [auth.login_required])
+  |> on_get("/studio/blogs/:id/pages" fn(req) = studio_pages.liste(depots req) [auth.login_required])
+  |> on_post("/studio/blogs/:id/pages" fn(req) = studio_pages.creer(depots req) [auth.login_required])
+  |> on_get("/studio/pages/:id" fn(req) = studio_pages.construire(depots req) [auth.login_required])
+  |> on_get("/studio/pages/:id/preview" fn(req) = studio_pages.apercu(depots req) [auth.login_required])
   |> on_get("/studio/articles/:id" fn(req) = studio.editer(depots req) [auth.login_required])
   |> on_get("/studio/articles/:id/preview" fn(req) = studio.apercu(depots req) [auth.login_required])
   |> on_post("/blog/:blog/:article/comments" fn(req) = avis.publier(depots req) [auth.login_required])

@@ -1,0 +1,124 @@
+# Les e-mails dans le studio : l'adresse du compte, l'état de l'envoi pour
+# les administrateurs, et la newsletter de chaque blog.
+
+use "studio.ry" as studio
+use "../../crates/blog-identifiers/src/lib.ry" as ids
+use "../../crates/blog-identity/application/services/verification.ry" as verification
+use "../../crates/blog-mail/application/services/envoi.ry" as envoi
+use "../../crates/blog-newsletter/application/services/newsletter.ry" as service
+
+fn avertissement(depots) = if depots.courriels.envoi_actif then () else p({role: "status"} strong("L'envoi d'e-mails n'est pas configuré : aucun message ne part."))
+
+fn compte_de(req) = ok_or(req.user() {status: 401 error: "UNAUTHENTICATED"})
+
+fn bilan(depots compte)
+  if not compte.admin then return ()
+  chiffres = envoi.etat(depots)
+  derniers = depots.courriels.derniers_courriels()
+  [
+    h2("Envois du site")
+    ul([
+      li("En attente : {chiffres.queued}")
+      li("Transmis au serveur SMTP : {chiffres.sent}")
+      li("En échec : {chiffres.failed}")
+      li("Non envoyés, faute de configuration : {chiffres.not_sent}")
+    ])
+    studio.liste_ou(derniers.map(fn(c) = li("{c.created_at} : {c.kind}, {c.recipient} ({c.status})")) "Aucun message.")
+  ]
+end
+
+fn muet?(depots compte) = match depots.adresses.fiche_du_compte(compte.id)
+  Some(fiche) -> fiche.muted
+  None -> false
+end
+
+fn etat(depots req)
+  compte = compte_de(req)?
+  verifiee = depots.adresses.adresse_verifiee(compte.id compte.email)
+  muet = muet?(depots compte)
+  studio.cadre({title: "E-mails"} [
+    h1("E-mails")
+    avertissement(depots)
+    p(if verifiee then "Votre adresse {compte.email} est vérifiée." else "Votre adresse {compte.email} n'est pas vérifiée.")
+    if verifiee then () else form({method: "post" action: "/studio/emails/verify"} button("Recevoir un lien de vérification"))
+    form({method: "post" action: "/studio/emails/notifications"} [
+      h("input" {type: "hidden" name: "muted" value: if muet then "no" else "yes"})
+      button(if muet then "Recevoir les notifications par e-mail" else "Ne plus recevoir les notifications par e-mail")
+    ])
+    bilan(depots compte)
+  ])
+end
+
+fn verifier(depots req)
+  compte = compte_de(req)?
+  verification.demander(depots compte)?
+  redirect("/studio/emails")
+end
+
+fn regler(depots req)
+  compte = compte_de(req)?
+  verification.regler(depots compte studio.champ(req "muted") == "yes")?
+  redirect("/studio/emails")
+end
+
+fn ligne_campagne(depots blog_id campagne)
+  possible = depots.courriels.envoi_actif and campagne.status != "queued"
+  li([
+    "{campagne.subject} ({campagne.status}) "
+    if possible then form({method: "post" action: "/studio/blogs/{blog_id}/newsletter/campaigns/{campagne.id}/send"} button("Envoyer")) else ()
+  ])
+end
+
+fn nouvelle_campagne(adresse listes) = if is_empty(listes) then () else form({method: "post" action: "{adresse}/campaigns"} [
+  label(["Liste" h("select" {name: "list"} listes.map(fn(l) = h("option" {value: l.id} l.name)))])
+  label(["Objet" h("input" {name: "subject" required: true maxlength: 200})])
+  label(["Texte" textarea({name: "body" rows: 10 required: true} "")])
+  button("Créer la campagne")
+])
+
+fn newsletter(depots req)
+  compte = compte_de(req)?
+  id = ids.blog_id(req.params.id)?
+  listes = service.listes(depots compte.id id.valeur)?
+  campagnes = service.campagnes(depots compte.id id.valeur)?
+  adresse = "/studio/blogs/{id.valeur}/newsletter"
+  studio.cadre({title: "Newsletter"} [
+    h1("Newsletter")
+    avertissement(depots)
+    h2("Listes")
+    studio.liste_ou(listes.map(fn(l) = li(a({href: "/newsletter/lists/{l.id}"} l.name))) "Aucune liste.")
+    form({method: "post" action: "{adresse}/lists"} [
+      label(["Nom de la liste" h("input" {name: "name" required: true maxlength: 120})])
+      button("Créer la liste")
+    ])
+    h2("Campagnes")
+    studio.liste_ou(campagnes.map(fn(c) = ligne_campagne(depots id.valeur c)) "Aucune campagne.")
+    nouvelle_campagne(adresse listes)
+    p(a({href: "/studio/blogs/{id.valeur}"} "Retour au blog"))
+  ])
+end
+
+fn creer_liste(depots req)
+  compte = compte_de(req)?
+  id = ids.blog_id(req.params.id)?
+  service.creer_liste(depots compte.id id.valeur studio.champ(req "name"))?
+  redirect("/studio/blogs/{id.valeur}/newsletter")
+end
+
+fn numero(texte) = if ids.uuid?(lower(texte)) then Ok(lower(texte)) else Err({status: 404 error: "NEWSLETTER_NOT_FOUND"})
+
+fn creer_campagne(depots req)
+  compte = compte_de(req)?
+  id = ids.blog_id(req.params.id)?
+  liste = numero(studio.champ(req "list"))?
+  service.creer_campagne(depots compte.id liste {subject: studio.champ(req "subject") body: studio.champ(req "body")})?
+  redirect("/studio/blogs/{id.valeur}/newsletter")
+end
+
+fn envoyer(depots req)
+  compte = compte_de(req)?
+  id = ids.blog_id(req.params.id)?
+  campagne = numero(req.params.campaign)?
+  service.envoyer(depots compte.id campagne)?
+  redirect("/studio/blogs/{id.valeur}/newsletter")
+end

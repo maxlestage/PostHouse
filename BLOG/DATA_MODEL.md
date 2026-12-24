@@ -48,6 +48,12 @@ erDiagram
 | `bookmarks` | `user_id`, `article_id` | les deux |
 | `follows` | `follower_id`, `followed_id` | les deux |
 | `notifications` | `user_id`, `type`, `payload`, `read_at` | |
+| `outgoing_emails` | `recipient`, `kind`, `subject`, `body`, `unsubscribe_url`, `campaign_id`, `status`, `attempts`, `next_at` | |
+| `email_addresses` | `user_id`, `email`, `token_hash`, `expires_at`, `verified_at`, `muted` | |
+| `newsletter_lists` | `blog_id`, `name` | blog et nom |
+| `newsletter_subscribers` | `list_id`, `email`, `status`, `segment`, `token`, `consent_at`, `consent_text` | liste et adresse |
+| `newsletter_templates` | `blog_id`, `name`, `subject`, `body` | blog et nom |
+| `newsletter_campaigns` | `list_id`, `subject`, `body`, `segment`, `status`, `send_at` | |
 | `redirects` | `blog_id`, `source`, `target`, `code` | blog et source |
 | `analytics_events` | `blog_id`, `article_id`, `event_type`, `occurred_at` | |
 | `audit_logs`, `security_logs` | `actor_id`, `method`, `path`, `status` | |
@@ -57,4 +63,4 @@ erDiagram
 - Les sessions et le deuxième facteur sont tenus par FACILE : pas de `user_sessions` ni de `user_mfa`.
 - Les rôles sont une liste fixe dans le code : pas de `roles`, `permissions`, `role_permissions` ni `user_roles`.
 - Un article programmé devient public à son heure sans tâche de fond : pas de `publication_jobs`.
-- Pas encore créées : `user_profiles`, `blog_domains`, `media_variants`, `media_folders`, les tables de newsletter et de paiement, et les autres entités de la section 7.3 (sauf `audit_logs` et `redirects`).
+- Pas encore créées : `user_profiles`, `blog_domains`, `media_variants`, `media_folders`, les tables de paiement, et les autres entités de la section 7.3 (sauf `audit_logs` et `redirects`).

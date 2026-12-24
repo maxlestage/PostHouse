@@ -1,0 +1,62 @@
+# Les pages d'un blog dans le studio : liste, création, constructeur, aperçu.
+# Les droits sont vérifiés par le service des pages.
+
+use "studio.ry" as studio
+use "../public/pages.ry" as publiques
+use "../../crates/blog-identifiers/src/lib.ry" as ids
+use "../../crates/blog-tenancy/application/services/blogs.ry" as blogs
+use "../../crates/blog-content/domain/rules/document.ry" as documents
+use "../../crates/blog-pages/application/services/pages.ry" as feuilles
+use "../../client/constructeur.ry" as constructeur
+
+fn liste(depots req)
+  compte = studio.moi(req)?
+  id = ids.blog_id(req.params.id)?
+  toutes = feuilles.lister(depots compte id)?
+  liens = toutes.map(fn(f) = li([a({href: "/studio/pages/{f.id}"} f.title) " ({f.status})"]))
+  studio.cadre({title: "Pages"} [
+    h1("Pages")
+    studio.liste_ou(liens "Aucune page.")
+    form({method: "post" action: "/studio/blogs/{id.valeur}/pages"} [
+      label(["Titre de la nouvelle page" h("input" {name: "title" required: true maxlength: 200})])
+      button("Construire")
+    ])
+    p(a({href: "/studio/blogs/{id.valeur}"} "Retour au blog"))
+  ])
+end
+
+fn creer(depots req)
+  compte = studio.moi(req)?
+  id = ids.blog_id(req.params.id)?
+  titre = studio.champ(req "title")
+  creee = feuilles.creer(depots compte id {title: titre slug: titre document: documents.vide()})?
+  redirect("/studio/pages/{creee.id}")
+end
+
+fn construire(depots req)
+  compte = studio.moi(req)?
+  id = ids.page_id(req.params.id)?
+  feuille = feuilles.consulter(depots compte id)?
+  images = depots.medias.medias_du_blog(feuille.blog_id)
+  studio.cadre({title: "{feuille.title} - Constructeur" js: ["/static/editeur.js"]} [
+    h1("Constructeur de page")
+    island(constructeur.component {
+      id: feuille.id
+      titre: feuille.title
+      statut: feuille.status
+      blocs: feuille.content.blocks
+      medias: images.map(fn(m) = {id: m.id nom: m.name})
+    })
+    p(a({href: "/studio/blogs/{feuille.blog_id}/pages"} "Toutes les pages"))
+  ])
+end
+
+## La page enregistrée, avec le même rendu que le site public.
+fn apercu(depots req)
+  compte = studio.moi(req)?
+  id = ids.page_id(req.params.id)?
+  feuille = feuilles.consulter(depots compte id)?
+  numero = ids.blog_id(feuille.blog_id)?
+  carnet = blogs.consulter(depots.blogs compte numero)?
+  studio.cadre({title: "Aperçu : {feuille.title}"} article([h1(feuille.title) feuille.content.blocks.map(fn(b) = publiques.vue_section(depots carnet b))]))
+end

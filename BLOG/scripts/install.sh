@@ -42,6 +42,11 @@ if [ ! -f /etc/blog.env ]; then
   echo "Clés écrites dans /etc/blog.env : gardez-en une copie ailleurs."
 fi
 
+# Le jeton entre BLOG et son service d'envoi, ajouté aussi aux anciennes installations.
+if ! grep -q '^MAIL_WORKER_TOKEN=' /etc/blog.env; then
+  echo "MAIL_WORKER_TOKEN=$(openssl rand -hex 32)" >> /etc/blog.env
+fi
+
 donnees=(--exclude=./data --exclude=./media --exclude=./backups --exclude='./avant-restauration-*' --exclude='./.restauration.*' --exclude=./.env)
 if [ -f "$cible/app.ry" ]; then
   systemctl stop blog || true
@@ -52,14 +57,15 @@ if [ -L "$outils/actuel" ]; then
 fi
 ln -sfn "$nouveaux" "$outils/actuel"
 tar -cf - "${donnees[@]}" -C "$source" . | tar -xf - --no-same-owner -C "$cible"
-chmod 755 "$cible" "$cible/scripts/blog"
+chmod 755 "$cible" "$cible/scripts/blog" "$cible/scripts/blog-worker"
 install -d -o blog -g blog -m 750 "$cible/data" "$cible/media"
 install -d -m 700 "$cible/backups"
 
 install -m 644 "$cible/scripts/blog.service" /etc/systemd/system/blog.service
+install -m 644 "$cible/scripts/blog-worker.service" /etc/systemd/system/blog-worker.service
 ln -sf "$cible/scripts/blog" /usr/local/bin/blog
 systemctl daemon-reload
-systemctl enable --quiet blog
+systemctl enable --quiet blog blog-worker
 systemctl restart blog
 /usr/local/bin/blog status
 # Seuls restent les outils en service et ceux du retour arrière.

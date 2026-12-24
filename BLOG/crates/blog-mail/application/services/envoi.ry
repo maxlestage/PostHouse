@@ -1,0 +1,105 @@
+# Les e-mails de BLOG. Sans SMTP, un message est noté « non envoyé », sans
+# son texte, et l'action qui le demandait continue.
+
+use "../../../blog-seo/domain/rules/seo.ry" as seo
+
+essais_max = 5
+
+fn heure_dans(secondes)
+  date = now()
+  format_date({..add_seconds(date secondes - date.offset * 60) offset: 0})
+end
+
+fn deposer(depots courriel)
+  if depots.courriels.envoi_actif then return depots.courriels.ajouter_courriel({..courriel status: "queued" next_at: heure_dans(0)})
+  print_error("blog : e-mail non envoyé ({courriel.kind}), SMTP n'est pas configuré")
+  depots.courriels.ajouter_courriel({recipient: courriel.recipient kind: courriel.kind subject: courriel.subject status: "not_sent"})
+end
+
+## Le lien de FACILE pour choisir un nouveau mot de passe.
+fn reinitialiser(depots lien) = deposer(depots {
+  recipient: lien.user.email
+  kind: "password.reset"
+  subject: "Choisir un nouveau mot de passe"
+  body: "Bonjour,\n\nPour choisir un nouveau mot de passe, ouvrez ce lien, valable une heure :\n{lien.url}\n\nSi vous n'avez rien demandé, ignorez ce message."
+})
+
+fn objet(sorte) = match sorte
+  "comment.created" -> "Nouveau commentaire sur votre article"
+  "article.submitted" -> "Un article attend votre relecture"
+  "article.returned" -> "Votre article est revenu en brouillon"
+  _ -> "Nouvelle notification"
+end
+
+## Une notification part aussi par e-mail, à une adresse vérifiée dont le
+## titulaire n'a pas refusé ces messages.
+fn prevenir(depots compte sorte)
+  titulaire = depots.adresses.compte_par_id(compte)
+  if titulaire == None then return Ok(())
+  adresse = unwrap(titulaire).email
+  if depots.courriels.envoi_actif and not depots.adresses.accepte_courriels(compte adresse) then return Ok(())
+  titre = objet(sorte)
+  deposer(depots {
+    recipient: adresse
+    kind: "notification"
+    subject: titre
+    body: "Bonjour,\n\n{titre}. Ouvrez votre studio pour en savoir plus :\n{seo.site}/studio\n\nVous pouvez arrêter ces e-mails depuis le studio."
+  })
+end
+
+## Un e-mail impossible à noter n'annule pas la notification.
+fn notifier(notifications depots compte sorte contenu)
+  creee = notifications.ajouter_notification(compte sorte contenu)?
+  if is_err(prevenir(depots compte sorte)) then print_error("blog : e-mail de notification impossible à enregistrer")
+  Ok(creee)
+end
+
+## Le dépôt des notifications, qui prévient aussi par e-mail.
+fn avec_courriels(notifications courriels adresses)
+  depots = {courriels: courriels adresses: adresses}
+  {..notifications ajouter_notification: fn(compte sorte contenu) = notifier(notifications depots compte sorte contenu)}
+end
+
+## Chaque nouvel essai attend plus longtemps ; après le dernier, on abandonne.
+fn reessayer(depots courriel)
+  if courriel.attempts >= essais_max then return depots.courriels.clore_courriel(courriel.id "failed")
+  depots.courriels.remettre_courriel(courriel.id heure_dans(300 * courriel.attempts))
+end
+
+## Ce que `blog-worker` dit d'un envoi : `sent`, `bounced` (adresse refusée
+## pour de bon) ou `retry`.
+fn rapporter(depots id resultat)
+  courriel = ok_or(depots.courriels.courriel_par_id(id) {status: 404 error: "NOT_FOUND"})?
+  if courriel.status != "sending" then return Err({status: 409 error: "INVALID_STATE"})
+  match resultat
+    "sent" -> depots.courriels.clore_courriel(id "sent")
+    "bounced" -> depots.courriels.clore_courriel(id "failed")
+    "retry" -> reessayer(depots courriel)
+    _ -> Err({status: 422 error: "INVALID_PARAMETER"})
+  end
+end
+
+fn etat(depots) = {
+  configured: depots.courriels.envoi_actif
+  queued: depots.courriels.nombre_de_courriels("queued") + depots.courriels.nombre_de_courriels("sending")
+  sent: depots.courriels.nombre_de_courriels("sent")
+  failed: depots.courriels.nombre_de_courriels("failed")
+  not_sent: depots.courriels.nombre_de_courriels("not_sent")
+}
+
+fn faux(actif) = {courriels: {envoi_actif: actif ajouter_courriel: fn(c) = Ok(c)}}
+
+lien_d_essai = {url: "https://example.com/secret" user: {email: "ada@example.com"}}
+
+test "sans SMTP, un message est noté non envoyé et son lien n'est pas gardé"
+  note = unwrap(reinitialiser(faux(false) lien_d_essai))
+  assert_eq(note.status "not_sent")
+  assert(not to_json(note).contains("secret") "le lien n'est pas gardé")
+end
+
+test "avec SMTP, le message attend son envoi, au bon destinataire"
+  note = unwrap(reinitialiser(faux(true) lien_d_essai))
+  assert_eq(note.status "queued")
+  assert_eq(note.recipient "ada@example.com")
+  assert(note.body.contains("https://example.com/secret") "le lien est dans le message")
+end

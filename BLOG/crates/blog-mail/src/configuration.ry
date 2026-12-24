@@ -1,0 +1,37 @@
+# Les réglages d'envoi des e-mails, lus dans l'environnement. Le compte et le
+# mot de passe SMTP n'y sont pas : seul `blog-worker` les lit.
+
+fn lire(nom) = trim(unwrap_or(env(nom) ""))
+
+## `smtp://` (chiffré par STARTTLS) ou `smtps://` (chiffré dès la connexion).
+fn serveur_valide?(url) = matches(url "smtps?://[A-Za-z0-9.-]+(:[0-9]+)?")
+
+## Une adresse seule, sans nom ni retour à la ligne : elle va dans un en-tête.
+fn adresse_valide?(adresse) = matches(adresse "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+")
+
+## Le jeton protège la file d'envoi : trop court, il ne compte pas.
+fn jeton_valide?(jeton) = len(jeton) >= 32
+
+fn complete?(url adresse jeton) = serveur_valide?(url) and adresse_valide?(adresse) and jeton_valide?(jeton)
+
+serveur = lire("SMTP_URL")
+expediteur = lire("SMTP_FROM")
+jeton = lire("MAIL_WORKER_TOKEN")
+
+## Sans ces trois réglages, BLOG marche et aucun e-mail n'est envoyé.
+active = complete?(serveur expediteur jeton)
+
+test "l'envoi demande un serveur, un expéditeur et un jeton"
+  long = "0123456789abcdef0123456789abcdef"
+  assert(complete?("smtp://127.0.0.1:2525" "blog@example.com" long) "tout est donné")
+  assert(complete?("smtps://mail.example.com" "blog@example.com" long) "le port est facultatif")
+  assert(not complete?("" "blog@example.com" long) "sans serveur")
+  assert(not complete?("smtp://mail.example.com" "" long) "sans expéditeur")
+  assert(not complete?("smtp://mail.example.com" "blog@example.com" "court") "jeton trop court")
+end
+
+test "un réglage mal écrit est refusé"
+  assert(not serveur_valide?("https://mail.example.com") "un autre protocole")
+  assert(not adresse_valide?("BLOG <blog@example.com>") "un nom avec l'adresse")
+  assert(not adresse_valide?("blog@example.com\nBcc: x@example.com") "un en-tête ajouté")
+end

@@ -46,10 +46,19 @@ jobs:
           cat sante.json
           grep -Eq '"kind": ?"nuage"' sante.json
           curl -fs http://127.0.0.1:3100/ | grep -q '<h1>BLOG</h1>'
+      - name: E-mails transmis à un faux serveur SMTP
+        run: python3 tests/end_to_end/courriels.py
       - name: Installation, sauvegarde, restauration, mise à jour et retour arrière
         run: |
           sudo bash scripts/install.sh
           sudo blog status
+          # Sans SMTP, le site marche et le service d'envoi le dit.
+          for i in $(seq 1 20); do
+            sudo journalctl -u blog-worker --no-pager > envoi.txt
+            grep "SMTP n'est pas configuré" envoi.txt && break
+            sleep 0.5
+          done
+          grep "SMTP n'est pas configuré" envoi.txt
           sudo blog version
           sudo blog diagnostics
           echo temoin | sudo tee /opt/blog/media/temoin.txt > /dev/null
@@ -74,4 +83,4 @@ jobs:
           sudo blog status
       - name: Journal du service en cas d'échec
         if: failure()
-        run: sudo journalctl -u blog --no-pager -n 100 || true
+        run: sudo journalctl -u blog -u blog-worker --no-pager -n 100 || true

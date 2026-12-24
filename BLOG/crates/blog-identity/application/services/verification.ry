@@ -1,0 +1,50 @@
+# La vérification d'une adresse e-mail. Le lien envoyé dure un jour ; seule
+# son empreinte est gardée.
+
+use "../../../blog-mail/application/services/envoi.ry" as envoi
+use "../../../blog-mail/src/jetons.ry" as jetons
+use "../../../blog-seo/domain/rules/seo.ry" as seo
+
+fn lien_invalide() = Err({status: 404 error: "LINK_NOT_FOUND"})
+
+fn demander(depots compte)
+  if depots.adresses.adresse_verifiee(compte.id compte.email) then return Ok(())
+  jeton = jetons.nouveau()
+  # Sans SMTP, le lien ne partira pas : aucun n'est préparé.
+  if depots.courriels.envoi_actif then depots.adresses.ecrire_fiche(compte.id {
+    email: compte.email
+    token_hash: sha256(jeton)
+    expires_at: envoi.heure_dans(86400)
+    verified_at: None
+  })?
+  envoi.deposer(depots {
+    recipient: compte.email
+    kind: "email.verify"
+    subject: "Vérifiez votre adresse e-mail"
+    body: "Bonjour,\n\nPour confirmer cette adresse, ouvrez ce lien, valable un jour :\n{seo.site}/verify-email/{jeton}\n\nSi vous n'avez rien demandé, ignorez ce message."
+  })
+end
+
+## À la première visite du studio, si l'envoi est possible. Ensuite, le
+## titulaire redemande un lien lui-même.
+fn premiere_demande(depots compte)
+  if not depots.courriels.envoi_actif then return Ok(())
+  if depots.adresses.fiche_du_compte(compte.id) != None then return Ok(())
+  demander(depots compte)
+end
+
+## Le lien ne sert qu'une fois : son empreinte est effacée.
+fn confirmer(depots jeton)
+  heure = envoi.heure_dans(0)
+  trouvee = depots.adresses.fiche_par_empreinte(sha256(jeton) heure)
+  if trouvee == None then return lien_invalide()
+  fiche = unwrap(trouvee)
+  depots.adresses.ecrire_fiche(fiche.user_id {verified_at: heure token_hash: None expires_at: None})
+end
+
+## Accepte ou refuse les notifications par e-mail.
+fn regler(depots compte muet)
+  if depots.adresses.fiche_du_compte(compte.id) == None
+    then depots.adresses.ecrire_fiche(compte.id {email: compte.email muted: muet})
+    else depots.adresses.ecrire_fiche(compte.id {muted: muet})
+end
