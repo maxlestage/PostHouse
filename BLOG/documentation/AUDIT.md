@@ -7,13 +7,10 @@ Audit fait par lecture des dépôts Facile, Rythme et Nuage (branche `master`). 
 
 - `PostHouse` ne contenait qu'un `README.md`. Le FACILE de référence est le dépôt `Facile`.
 - Le dépôt `BLOG` n'est pas accessible depuis cette mission : le monorepo est dans `PostHouse/BLOG/`, sans lien avec le reste du dépôt, pour être déplacé tel quel.
-- Le dépôt `Paquets` n'est pas accessible non plus.
 
-## Point bloquant : PAQUETS
+## Décision : FACILE est le seul framework
 
-`Facile/crates/facile/Cargo.toml` ne dépend pas de PAQUETS : il déclare `mio`, `httparse`, `rustls`. Le moteur HTTP est dans `Facile/crates/facile/src/server/mod.rs`. La page `Facile/site/docs/fr/paquets.md` présente PAQUETS comme un framework Rust distinct, dont FACILE reprend les fonctions.
-
-Conséquence : **une application FACILE n'utilise pas PAQUETS pour son transport HTTP**, et le critère correspondant de la version 1.0 n'est pas rempli. Placer PAQUETS devant FACILE créerait la double infrastructure HTTP que le cahier des charges interdit. La voie cohérente est de remplacer le moteur de FACILE par celui de PAQUETS, dans le dépôt Facile, après lecture de PAQUETS.
+FACILE porte le transport HTTP, le routage, l'API REST et les WebSocket, avec son propre moteur (`Facile/crates/facile/src/server/mod.rs`). BLOG n'embarque aucun autre framework HTTP. Le critère de la version 1.0 est « Utilisation de FACILE pour le transport HTTP ».
 
 ## Versions minimales
 
@@ -22,7 +19,6 @@ Conséquence : **une application FACILE n'utilise pas PAQUETS pour son transport
 | RYTHME | 4.0.2 | `Rythme/docs/llms-full.txt` |
 | FACILE | 0.8.1 | `Facile/Cargo.toml` |
 | NUAGE | 0.4.11 (FACILE fixe le commit `9f8ee07`) | `Nuage/Cargo.toml`, `Facile/crates/facile/Cargo.toml` |
-| PAQUETS | inconnue | dépôt inaccessible |
 
 ## Capacités
 

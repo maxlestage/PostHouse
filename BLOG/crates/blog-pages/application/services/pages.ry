@@ -23,7 +23,7 @@ end
 
 fn creer(depots utilisateur_id blog_id donnees)
   exiger_role(depots utilisateur_id blog_id.valeur "BLOG_NOT_FOUND")?
-  document = documents.valider(donnees.document)?
+  document = documents.valider_page(donnees.document)?
   montres = articles.verifier_medias(depots blog_id.valeur document)?
   feuille = depots.pages.ajouter_page({
     blog_id: blog_id.valeur
@@ -37,7 +37,7 @@ end
 
 fn modifier(depots utilisateur_id page_id changements)
   feuille = consulter(depots utilisateur_id page_id)?
-  document = documents.valider(unwrap_or(get(changements "document") feuille.content))?
+  document = documents.valider_page(unwrap_or(get(changements "document") feuille.content))?
   montres = articles.verifier_medias(depots feuille.blog_id document)?
   ecrite = depots.pages.ecrire_page(feuille.id {
     title: unwrap_or(get(changements "title") feuille.title)

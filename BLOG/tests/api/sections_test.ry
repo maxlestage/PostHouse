@@ -1,0 +1,36 @@
+# Les sections de page : rendu, échappement, refus dans un article.
+
+fn document(blocs) = {schema_version: 1 type: "document" blocks: blocs}
+
+fn sections() = [
+  {id: "a" type: "hero" content: "Bienvenue" text: "<b>Ici</b>"}
+  {id: "b" type: "testimonial" content: "Très bien" author: "Grace"}
+  {id: "c" type: "recent_articles" content: "À lire"}
+]
+
+fn carnet()
+  client.login("ada@example.com")
+  client.post("/api/v1/blogs" {json: {name: "Journal" slug: "journal"}}).json
+end
+
+test "une page montre ses sections et les articles publics"
+  blog = carnet()
+  billet = client.post("/api/v1/blogs/{blog.id}/articles" {json: {title: "Sommet"}}).json
+  assert_eq(client.post("/api/v1/articles/{billet.id}/publish").status 200)
+  assert_eq(client.post("/api/v1/blogs/{blog.id}/articles" {json: {title: "Brouillon"}}).status 201)
+  feuille = client.post("/api/v1/blogs/{blog.id}/pages" {json: {title: "Présentation" slug: "presentation" document: document(sections())}})
+  assert_eq(feuille.status 201)
+  assert_eq(client.post("/api/v1/pages/{feuille.json.id}/publish").status 200)
+  vue = client.get("/blog/journal/page/presentation").body
+  assert(vue.contains("Bienvenue") "la bannière")
+  assert(vue.contains("Grace") "l'auteur du témoignage")
+  assert(vue.contains("Sommet") "l'article publié")
+  assert(not vue.contains("Brouillon") "pas le brouillon")
+  assert(not vue.contains("<b>Ici</b>") "le HTML est échappé")
+end
+
+test "un article refuse une section"
+  blog = carnet()
+  refus = client.post("/api/v1/blogs/{blog.id}/articles" {json: {title: "Non" document: document(sections())}})
+  assert_eq(refus.status 422)
+end

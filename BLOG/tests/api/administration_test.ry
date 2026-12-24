@@ -3,7 +3,7 @@
 fn chef() = client.login({email: "chef@example.com" admin: true})
 
 test "l'administration est fermée aux autres"
-  for route in ["dashboard" "statistics" "audit"] do
+  for route in ["dashboard" "statistics" "audit" "system/health"] do
     client.logout()
     assert_eq(client.get("/api/v1/admin/{route}").status 401)
     client.login("ada@example.com")
@@ -17,6 +17,21 @@ test "le tableau de bord compte les contenus"
   assert_eq(client.get("/api/v1/admin/dashboard").json.blogs 1)
   client.get("/blog/journal")
   assert_eq(client.get("/api/v1/admin/statistics").json.visits 1)
+end
+
+test "l'état du système dit que la base répond"
+  chef()
+  etat = client.get("/api/v1/admin/system/health")
+  assert_eq(etat.status 200)
+  assert_eq(etat.json.http "facile")
+  assert_eq(etat.json.database "ok")
+  assert_eq(etat.json.users 1)
+end
+
+test "l'API est décrite en OpenAPI"
+  description = client.get("/api/openapi.json")
+  assert_eq(description.status 200)
+  assert(description.body.contains("/api/v1/blogs") "les routes de l'API")
 end
 
 test "une écriture est journalisée sans son contenu"

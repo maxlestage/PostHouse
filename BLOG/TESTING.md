@@ -1,0 +1,28 @@
+# Tests
+
+    facile check .
+    facile test .
+
+| Dossier | Contenu |
+|---|---|
+| `tests/unit/` | fonctions de l'éditeur |
+| `tests/api/` | routes, droits, refus |
+| `tests/integration/` | pages rendues, recherche, SEO, studio, statistiques |
+| `tests/security/` | accès croisés entre blogs, requêtes d'un autre site |
+| `tests/end_to_end/` | du premier blog aux statistiques |
+
+Des règles sont aussi testées dans leur propre fichier, avec `test "..."`.
+
+La CI fait en plus, sur une machine Linux :
+
+1. un contrôle que FACILE est le seul framework HTTP du code ;
+2. un démarrage réel sur un dossier NUAGE chiffré ;
+3. une installation, une sauvegarde, une restauration après effacement des données, une mise à jour et un retour arrière.
+
+## Ce qui n'est pas testé
+
+- L'éditeur et le glisser-déposer dans un vrai navigateur.
+- Une conversation WebSocket complète : seules les règles d'accès le sont.
+- La charge et les budgets de performance.
+- L'accessibilité WCAG 2.2 AA.
+- L'architecture ARM64.

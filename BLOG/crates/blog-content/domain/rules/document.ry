@@ -37,13 +37,31 @@ fn bloc_valide?(bloc)
   end
 end
 
-fn valider(document)
+## Les sections d'une page, en plus des blocs d'un article.
+fn section_valide?(bloc)
+  if bloc_valide?(bloc) then return true
+  if type_of(bloc) != "Record" then return false
+  if not texte?(get(bloc "id")) then return false
+  if not texte?(get(bloc "content")) then return false
+  match get(bloc "type")
+    Some("hero") -> texte?(get(bloc "text"))
+    Some("testimonial") -> texte?(get(bloc "author"))
+    Some("recent_articles") -> true
+    _ -> false
+  end
+end
+
+fn valider(document) = valider_selon(document fn(b) = bloc_valide?(b))
+
+fn valider_page(document) = valider_selon(document fn(b) = section_valide?(b))
+
+fn valider_selon(document accepte)
   if type_of(document) != "Record" then return refus()
   if get(document "schema_version") != Some(1) then return refus()
   if get(document "type") != Some("document") then return refus()
   blocs = unwrap_or(get(document "blocks") ())
   if type_of(blocs) != "List" then return refus()
-  if not all(blocs fn(b) = bloc_valide?(b)) then return refus()
+  if not all(blocs accepte) then return refus()
   if len(to_json(document)) > taille_max then return refus()
   Ok(document)
 end
@@ -73,6 +91,13 @@ fn vue_bloc(bloc) = match bloc.type
 end
 
 fn vue(document) = document.blocks.map(vue_bloc)
+
+test "une section est pour les pages, pas pour les articles"
+  document = {..vide() blocks: [{id: "a" type: "hero" content: "Bienvenue" text: "Ici"}]}
+  assert(is_ok(valider_page(document)) "dans une page")
+  assert(is_err(valider(document)) "dans un article")
+  assert(is_err(valider_page({..vide() blocks: [{id: "a" type: "hero" content: "x"}]})) "sans texte")
+end
 
 test "un document vide est valide"
   assert(is_ok(valider(vide())) "le document vide")

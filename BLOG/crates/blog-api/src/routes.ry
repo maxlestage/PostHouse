@@ -5,6 +5,7 @@ use "../../blog-identifiers/src/lib.ry" as ids
 use "../../blog-tenancy/application/services/blogs.ry" as blogs
 use "../../blog-content/application/services/articles.ry" as articles
 use "../../blog-content/domain/rules/document.ry" as documents
+use "../../blog-versioning/application/services/comparaison.ry" as comparaison
 
 fn invalide() = Err({status: 422 error: "INVALID_PARAMETER"})
 
@@ -206,6 +207,20 @@ fn lister_versions(depots req)
   json({items: liste})
 end
 
+fn numero_de_version(req nom) = match get(req.query nom)
+  None -> invalide()
+  Some(valeur) -> map_err(parse_int(valeur) fn(_) = {status: 422 error: "INVALID_PARAMETER"})
+end
+
+fn comparer_versions(depots req)
+  moi = utilisateur(req)?
+  id = ids.article_id(req.params.id)?
+  de = numero_de_version(req "from")?
+  vers = numero_de_version(req "to")?
+  resultat = comparaison.comparer(depots moi id de vers)?
+  json(resultat)
+end
+
 fn restaurer_article(depots req)
   moi = utilisateur(req)?
   id = ids.article_id(req.params.id)?
@@ -234,4 +249,5 @@ fn api(depots) = app("API BLOG")
   |> on_post("/articles/:id/unpublish" fn(req) = depublier_article(depots req))
   |> on_post("/articles/:id/schedule" fn(req) = programmer_article(depots req))
   |> on_get("/articles/:id/versions" fn(req) = lister_versions(depots req))
+  |> on_get("/articles/:id/compare" fn(req) = comparer_versions(depots req))
   |> on_post("/articles/:id/restore" fn(req) = restaurer_article(depots req))
