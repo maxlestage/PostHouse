@@ -17,7 +17,8 @@ fn fiche_article(depots billet)
     categories: adresses(depots.categories billet.blog_id billet.id)
     tags: adresses(depots.tags billet.blog_id billet.id)
   }
-  if billet.status == "draft" then base else {..base publish_at: billet.publish_at}
+  # Seul un article programmé ou publié a une date.
+  if contains(["draft" "review"] billet.status) then base else {..base publish_at: billet.publish_at}
 end
 
 fn classes(rayon blog_id) = rayon.classes_du_blog(blog_id).map(fn(c) = {name: c.name slug: c.slug})

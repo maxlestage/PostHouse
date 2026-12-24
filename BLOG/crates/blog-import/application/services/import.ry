@@ -51,7 +51,8 @@ end
 ## Un article public garde sa date ; un brouillon reste un brouillon.
 fn remettre_etat(depots article_id donnees)
   statut = champ(donnees "status" "Text")?
-  if statut == "draft" then return Ok(())
+  # La relecture appartient à l'équipe d'origine : elle ne s'importe pas.
+  if contains(["draft" "review"] statut) then return Ok(())
   if not contains(["published" "scheduled"] statut) then return refus()
   date = articles.date_utc(champ(donnees "publish_at" "Text")?)?
   depots.articles.ecrire_etat(article_id statut date)?

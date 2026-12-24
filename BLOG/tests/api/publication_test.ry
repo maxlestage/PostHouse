@@ -1,0 +1,63 @@
+# La publication conditionnelle : un blog choisit ce qu'il exige.
+
+fn blog_exigeant(regles)
+  client.login("eva@example.com")
+  client.login("ada@example.com")
+  blog = client.post("/api/v1/blogs" {json: {name: "Journal" slug: "journal"}}).json
+  reponse = client.patch("/api/v1/blogs/{blog.id}/publication-rules" {json: {rules: regles}})
+  assert_eq(reponse.status 200)
+  assert_eq(reponse.json.rules regles)
+  blog
+end
+
+fn article(blog blocs)
+  document = {schema_version: 1 type: "document" blocks: blocs}
+  cree = client.post("/api/v1/blogs/{blog.id}/articles" {json: {title: "Essai" document: document}})
+  assert_eq(cree.status 201)
+  "/api/v1/articles/{cree.json.id}"
+end
+
+test "un article vide n'est ni publié ni programmé"
+  blog = blog_exigeant(["content"])
+  route = article(blog [])
+  refus = client.post("{route}/publish")
+  assert_eq(refus.status 422)
+  assert_eq(refus.json.error.code "PUBLICATION_RULES")
+  assert_eq(client.post("{route}/schedule" {json: {publish_at: "2020-01-01T00:00:00Z"}}).status 422)
+  assert_eq(client.get("/blog/journal/essai").status 404)
+  document = {schema_version: 1 type: "document" blocks: [{id: "a" type: "paragraph" content: "Du texte"}]}
+  assert_eq(client.patch(route {json: {revision: 1 document: document}}).status 200)
+  assert_eq(client.post("{route}/publish").status 200)
+end
+
+test "la catégorie et la relecture peuvent être exigées ensemble"
+  blog = blog_exigeant(["category" "review"])
+  route = article(blog [])
+  classe = client.post("/api/v1/blogs/{blog.id}/categories" {json: {name: "Voyage"}}).json
+  assert_eq(client.patch("{route}/categories" {json: {ids: [classe.id]}}).status 200)
+  assert_eq(client.post("{route}/publish").status 422)
+  assert_eq(client.post("{route}/submit").status 200)
+  assert_eq(client.post("{route}/publish").status 200)
+end
+
+test "les règles se remplacent, et une règle inconnue est refusée"
+  blog = blog_exigeant(["content"])
+  regles = "/api/v1/blogs/{blog.id}/publication-rules"
+  assert_eq(client.patch(regles {json: {rules: ["magie"]}}).status 422)
+  assert_eq(client.get(regles).json.rules ["content"])
+  assert_eq(client.patch(regles {json: {rules: []}}).status 200)
+  route = article(blog [])
+  assert_eq(client.post("{route}/publish").status 200)
+end
+
+test "un auteur lit les règles sans les changer, un autre compte ne voit rien"
+  blog = blog_exigeant(["content"])
+  regles = "/api/v1/blogs/{blog.id}/publication-rules"
+  assert_eq(client.post("/api/v1/blogs/{blog.id}/members" {json: {email: "eva@example.com" role: "author"}}).status 201)
+  client.login("eva@example.com")
+  assert_eq(client.get(regles).status 200)
+  assert_eq(client.patch(regles {json: {rules: []}}).status 403)
+  client.login("mallory@example.com")
+  assert_eq(client.get(regles).status 404)
+  assert_eq(client.patch(regles {json: {rules: []}}).status 404)
+end

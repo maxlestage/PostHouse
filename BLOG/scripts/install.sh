@@ -13,15 +13,20 @@ id blog > /dev/null 2>&1 || useradd --system --home-dir "$maison" --shell /usr/s
 install -d -o blog -g blog -m 750 "$maison"
 install -d -m 755 "$cible"
 
-if [ ! -x "$maison/.local/bin/facile" ]; then
-  runuser -u blog -- env HOME="$maison" bash -c '
-    set -euo pipefail
-    cd "$HOME"
-    curl -fsSL https://pub-557c67d3ac8344c8a14acaf22f106562.r2.dev/install.sh | sh
-    export PATH="$HOME/.local/bin:$PATH"
-    rythme install facile
-    facile version'
-fi
+# Chaque installation prend les versions publiées de Rythme et de Facile,
+# dans un dossier neuf. Un échec ici ne touche pas au site en place.
+outils="$maison/outils"
+nouveaux="$outils/$(date -u +%Y%m%dT%H%M%SZ)"
+install -d -o blog -g blog -m 750 "$outils" "$nouveaux"
+trap 'rm -rf "$nouveaux"' ERR
+runuser -u blog -- env HOME="$nouveaux" bash -c '
+  set -euo pipefail
+  cd "$HOME"
+  curl -fsSL https://pub-557c67d3ac8344c8a14acaf22f106562.r2.dev/install.sh | sh
+  export PATH="$HOME/.local/bin:$PATH"
+  rythme install facile
+  facile version'
+trap - ERR
 
 if [ ! -f /etc/blog.env ]; then
   (
@@ -42,6 +47,10 @@ if [ -f "$cible/app.ry" ]; then
   systemctl stop blog || true
   tar -czf "$maison/version-precedente.tar.gz" "${donnees[@]}" -C "$cible" .
 fi
+if [ -L "$outils/actuel" ]; then
+  ln -sfn "$(readlink "$outils/actuel")" "$outils/precedent"
+fi
+ln -sfn "$nouveaux" "$outils/actuel"
 tar -cf - "${donnees[@]}" -C "$source" . | tar -xf - --no-same-owner -C "$cible"
 chmod 755 "$cible" "$cible/scripts/blog"
 install -d -o blog -g blog -m 750 "$cible/data" "$cible/media"
@@ -53,4 +62,10 @@ systemctl daemon-reload
 systemctl enable --quiet blog
 systemctl restart blog
 /usr/local/bin/blog status
+# Seuls restent les outils en service et ceux du retour arrière.
+find "$outils" -mindepth 1 -maxdepth 1 -type d | while read -r dossier; do
+  if [ "$dossier" != "$(readlink "$outils/actuel")" ] && [ "$dossier" != "$(readlink "$outils/precedent" || true)" ]; then
+    rm -rf "$dossier"
+  fi
+done
 echo "BLOG est installé."

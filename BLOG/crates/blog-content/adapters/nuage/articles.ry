@@ -5,7 +5,7 @@ articles = model("articles" {
   author: belongs_to("users")
   title: field(:text {required: true min: 1 max: 200})
   slug: field(:text {required: true min: 1 max: 80})
-  status: field(:text {one_of: ["draft" "scheduled" "published"] default: "draft"})
+  status: field(:text {one_of: ["draft" "review" "scheduled" "published"] default: "draft"})
   revision: field(:int {default: 1})
   publish_at: :datetime
   deleted_at: :datetime

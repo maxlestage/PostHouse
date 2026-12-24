@@ -11,6 +11,10 @@ Développement en cours : aucune version n'a encore été publiée.
 - Pages personnalisées, catégories et tags.
 - Studio et éditeur par blocs, avec sauvegarde automatique, historique et images.
 - Images : dépôt, droits, usages.
+- Conditions de publication, choisies pour chaque blog.
+- Recommandations d'articles proches, et journal de sécurité des accès refusés.
+- Relecture : un auteur soumet son brouillon, un éditeur le publie ou le renvoie.
+- `install.sh` met aussi à jour Rythme et Facile, et `blog rollback` rétablit les versions d'avant.
 - Comparaison de deux versions d'un article.
 - Sections de page : bannière, témoignage, articles récents.
 - Description OpenAPI de l'API et état du système pour les administrateurs.

@@ -1,0 +1,70 @@
+# La relecture : un auteur soumet, un éditeur publie ou renvoie.
+
+fn equipe()
+  client.login("eva@example.com")
+  client.login("ada@example.com")
+  blog = client.post("/api/v1/blogs" {json: {name: "Journal" slug: "journal"}}).json
+  invitation = client.post("/api/v1/blogs/{blog.id}/members" {json: {email: "eva@example.com" role: "author"}})
+  assert_eq(invitation.status 201)
+  client.login("eva@example.com")
+  billet = client.post("/api/v1/blogs/{blog.id}/articles" {json: {title: "Essai"}}).json
+  "/api/v1/articles/{billet.id}"
+end
+
+test "un article soumis attend un éditeur, qui le publie"
+  route = equipe()
+  soumis = client.post("{route}/submit")
+  assert_eq(soumis.status 200)
+  assert_eq(soumis.json.status "review")
+  assert_eq(client.patch(route {json: {revision: 1 title: "Trop tard"}}).status 403)
+  assert_eq(client.post("{route}/publish").status 403)
+  assert_eq(client.get("/blog/journal/essai").status 404)
+  client.login("ada@example.com")
+  assert_eq(client.post("{route}/publish").status 200)
+  assert_eq(client.get("/blog/journal/essai").status 200)
+end
+
+test "un article renvoyé redevient modifiable par son auteur"
+  route = equipe()
+  client.post("{route}/submit")
+  client.login("ada@example.com")
+  assert_eq(client.post("{route}/return").json.status "draft")
+  client.login("eva@example.com")
+  assert_eq(client.patch(route {json: {revision: 1 title: "Repris"}}).status 200)
+end
+
+test "les éditeurs, puis l'auteur, sont prévenus"
+  route = equipe()
+  client.post("{route}/submit")
+  assert_eq(len(client.get("/api/v1/notifications").json.items) 0)
+  client.login("ada@example.com")
+  assert_eq(client.get("/api/v1/notifications").json.items.map(fn(n) = n.type) ["article.submitted"])
+  client.post("{route}/return")
+  client.login("eva@example.com")
+  assert_eq(client.get("/api/v1/notifications").json.items.map(fn(n) = n.type) ["article.returned"])
+end
+
+test "un auteur reprend son article soumis"
+  route = equipe()
+  client.post("{route}/submit")
+  assert_eq(client.post("{route}/return").json.status "draft")
+end
+
+test "soumettre ne dépublie pas, et un brouillon ne se renvoie pas"
+  route = equipe()
+  client.login("ada@example.com")
+  refus = client.post("{route}/return")
+  assert_eq(refus.status 409)
+  assert_eq(refus.json.error.code "INVALID_STATE")
+  client.post("{route}/publish")
+  assert_eq(client.post("{route}/submit").status 409)
+  assert_eq(client.get("/blog/journal/essai").status 200)
+end
+
+test "la relecture d'un autre blog est hors d'atteinte"
+  route = equipe()
+  client.post("{route}/submit")
+  client.login("mallory@example.com")
+  assert_eq(client.post("{route}/submit").status 404)
+  assert_eq(client.post("{route}/return").status 404)
+end

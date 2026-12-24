@@ -14,6 +14,7 @@ erDiagram
     BLOGS ||--o{ TAGS : definit
     BLOGS ||--o{ REDIRECTS : definit
     BLOGS ||--o| BLOG_THEMES : choisit
+    BLOGS ||--o| BLOG_SETTINGS : regle
     ARTICLES ||--o{ ARTICLE_CONTENTS : a
     ARTICLES ||--o{ ARTICLE_VERSIONS : garde
     ARTICLES ||--o{ COMMENTS : recoit
@@ -31,6 +32,7 @@ erDiagram
 | `blogs` | `owner_id`, `name`, `slug`, `description`, `status` | `slug` |
 | `blog_members` | `blog_id`, `user_id`, `role_id` | blog et compte |
 | `blog_themes` | `blog_id`, `theme_id`, `configuration` | blog |
+| `blog_settings` | `blog_id`, `settings` | blog |
 | `articles` | `blog_id`, `author_id`, `title`, `slug`, `status`, `revision`, `publish_at`, `deleted_at` | blog et adresse |
 | `article_contents` | `article_id`, `format`, `content` | article et format |
 | `article_versions` | `article_id`, `author_id`, `version`, `snapshot` | article et version |
@@ -48,11 +50,11 @@ erDiagram
 | `notifications` | `user_id`, `type`, `payload`, `read_at` | |
 | `redirects` | `blog_id`, `source`, `target`, `code` | blog et source |
 | `analytics_events` | `blog_id`, `article_id`, `event_type`, `occurred_at` | |
-| `audit_logs` | `actor_id`, `method`, `path`, `status` | |
+| `audit_logs`, `security_logs` | `actor_id`, `method`, `path`, `status` | |
 
 ## Écarts avec le cahier des charges
 
 - Les sessions et le deuxième facteur sont tenus par FACILE : pas de `user_sessions` ni de `user_mfa`.
 - Les rôles sont une liste fixe dans le code : pas de `roles`, `permissions`, `role_permissions` ni `user_roles`.
 - Un article programmé devient public à son heure sans tâche de fond : pas de `publication_jobs`.
-- Pas encore créées : `user_profiles`, `blog_settings`, `blog_domains`, `media_variants`, `media_folders`, les tables de newsletter et de paiement, et les autres entités de la section 7.3 (sauf `audit_logs` et `redirects`).
+- Pas encore créées : `user_profiles`, `blog_domains`, `media_variants`, `media_folders`, les tables de newsletter et de paiement, et les autres entités de la section 7.3 (sauf `audit_logs` et `redirects`).

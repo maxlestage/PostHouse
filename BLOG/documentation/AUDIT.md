@@ -16,7 +16,7 @@ FACILE porte le transport HTTP, le routage, l'API REST et les WebSocket, avec so
 
 | Technologie | Version lue | Source |
 |---|---|---|
-| RYTHME | 4.0.2 | `Rythme/docs/llms-full.txt` |
+| RYTHME | 4.0.2 (commit `39116c2`, celui que FACILE fixe) | `Rythme/Cargo.toml`, `Facile/Cargo.lock` |
 | FACILE | 0.8.1 | `Facile/Cargo.toml` |
 | NUAGE | 0.4.11 (FACILE fixe le commit `9f8ee07`) | `Nuage/Cargo.toml`, `Facile/crates/facile/Cargo.toml` |
 

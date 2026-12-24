@@ -61,8 +61,16 @@ jobs:
           sudo blog backup restore "$archive"
           sudo grep -q temoin /opt/blog/media/temoin.txt
           sudo blog status
+          avant="$(sudo readlink /var/lib/blog/outils/actuel)"
           sudo bash scripts/install.sh
+          apres="$(sudo readlink /var/lib/blog/outils/actuel)"
+          test "$avant" != "$apres"
+          # Le serveur a les mêmes versions de Rythme et de Facile que les tests.
+          facile version > attendu.txt
+          sudo blog diagnostics > diagnostics.txt
+          grep -F "$(head -n 1 attendu.txt)" diagnostics.txt
           sudo blog rollback
+          test "$(sudo readlink /var/lib/blog/outils/actuel)" = "$avant"
           sudo blog status
       - name: Journal du service en cas d'échec
         if: failure()

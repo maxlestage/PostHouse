@@ -20,6 +20,7 @@ Aucun audit de sécurité indépendant n'a été fait.
 | Données au repos | dossier NUAGE chiffré avec `NUAGE_ENCRYPTION_KEY` |
 | Sauvegardes | chiffrées, avec un manifeste SHA-256 |
 | Journal d'audit | compte, méthode, chemin et statut ; jamais le contenu |
+| Journal de sécurité | les accès refusés (`401`, `403`), avec les mêmes champs |
 | Processus | utilisateur système `blog`, clés dans `/etc/blog.env` |
 
 ## Ce qui n'est pas couvert

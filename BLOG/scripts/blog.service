@@ -9,7 +9,7 @@ Group=blog
 WorkingDirectory=/opt/blog
 Environment=HOME=/var/lib/blog
 EnvironmentFile=/etc/blog.env
-ExecStart=/var/lib/blog/.local/bin/facile serve .
+ExecStart=/var/lib/blog/outils/actuel/.local/bin/facile serve .
 Restart=always
 RestartSec=2
 NoNewPrivileges=true

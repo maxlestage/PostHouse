@@ -1,0 +1,18 @@
+# Les articles à lire ensuite : ceux du même blog qui partagent une
+# catégorie ou un tag, les plus proches d'abord.
+
+fn voisins(rayon article_id)
+  trouves = []
+  for classe in rayon.classes_d_article(article_id) do
+    trouves = trouves + rayon.articles_classes(classe)
+  end
+  trouves
+end
+
+fn proches(depots billet heure)
+  liens = voisins(depots.categories billet.id) + voisins(depots.tags billet.id)
+  autres = reject(liens fn(id) = id == billet.id)
+  lisibles = depots.articles.articles_publics_parmi(billet.blog_id autres heure)
+  tres_proche = fn(b) = len(autres.filter(fn(id) = id == b.id)) > 1
+  take(lisibles.filter(tres_proche) + reject(lisibles tres_proche) 3)
+end

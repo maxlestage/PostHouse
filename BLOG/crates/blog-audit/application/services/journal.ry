@@ -1,5 +1,6 @@
-# Qui a écrit quoi, et avec quel résultat. Ni le corps ni les paramètres de
-# la requête ne sont gardés : ils peuvent contenir un mot de passe.
+# Qui a écrit quoi, et avec quel résultat ; et quels accès ont été refusés.
+# Ni le corps ni les paramètres de la requête ne sont gardés : ils peuvent
+# contenir un mot de passe.
 
 fn methode(req) = match req.method
   :post -> Some("POST")
@@ -14,11 +15,15 @@ fn acteur(req) = match req.user()
   None -> None
 end
 
+## Une connexion manquante ou un droit manquant.
+fn refus?(statut) = statut == 401 or statut == 403
+
 fn noter(depots req next)
   reponse = next(req)
   match methode(req)
     Some(nom) -> depots.journal.ajouter_trace({actor_id: acteur(req) method: nom path: req.path status: reponse.status})
     None -> ()
   end
+  if refus?(reponse.status) then depots.journal.ajouter_alerte({actor_id: acteur(req) method: unwrap_or(methode(req) "GET") path: req.path status: reponse.status})
   reponse
 end

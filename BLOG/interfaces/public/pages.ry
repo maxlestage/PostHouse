@@ -3,6 +3,7 @@
 use "commentaires.ry" as commentaires
 use "../../crates/blog-content/application/services/articles.ry" as contenu
 use "../../crates/blog-content/domain/rules/document.ry" as documents
+use "../../crates/blog-search/application/services/recommandations.ry" as recommandations
 use "../../crates/blog-seo/domain/rules/seo.ry" as seo
 use "../../crates/blog-themes/application/services/themes.ry" as themes
 
@@ -55,6 +56,11 @@ fn billet(depots req)
   end
 end
 
+fn a_lire(carnet billets) = if is_empty(billets) then () else h("section" [
+  h2("À lire aussi")
+  ul(billets.map(fn(b) = li(a({href: "/blog/{carnet.slug}/{b.slug}"} b.title))))
+])
+
 fn vue_billet(depots trouve publie visiteur)
   avis = commentaires.sous_article(depots trouve publie visiteur)?
   depots.visites.ajouter_visite(trouve.id Some(publie.id) contenu.maintenant())
@@ -72,6 +78,7 @@ fn vue_billet(depots trouve publie visiteur)
       li({"aria-current": "page"} publie.title)
     ]))
     article([h1(publie.title) documents.vue(document)])
+    a_lire(trouve recommandations.proches(depots publie contenu.maintenant()))
     avis
     p(a({href: "/blog/{trouve.slug}"} "Tous les articles de {trouve.name}"))
   ])

@@ -27,6 +27,19 @@ test "un blog exporté se retrouve dans un nouveau blog"
   assert_eq(client.get("/api/v1/blogs/{blog.id}").status 404)
 end
 
+test "un article en relecture s'importe en brouillon"
+  client.login("ada@example.com")
+  blog = client.post("/api/v1/blogs" {json: {name: "Journal" slug: "journal"}}).json
+  billet = client.post("/api/v1/blogs/{blog.id}/articles" {json: {title: "Essai"}}).json
+  assert_eq(client.post("/api/v1/articles/{billet.id}/submit").status 200)
+  export = client.get("/api/v1/blogs/{blog.id}/export").json
+  assert_eq(export.articles.map(fn(a) = a.status) ["review"])
+  copie = client.post("/api/v1/blogs/import" {json: {slug: "copie" export: export}})
+  assert_eq(copie.status 201)
+  repris = client.get("/api/v1/blogs/{copie.json.id}/articles").json.items
+  assert_eq(repris.map(fn(a) = a.status) ["draft"])
+end
+
 test "on n'exporte pas le blog d'un autre"
   blog = blog_rempli()
   client.login("mallory@example.com")

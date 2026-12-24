@@ -12,6 +12,8 @@ fn phrase(code) = match code
   "MEDIA_IN_USE" -> Some("Ce média est utilisé par un contenu.")
   "UNSUPPORTED_MEDIA" -> Some("Ce fichier n'est pas une image PNG, JPEG, GIF ou WebP.")
   "NOTIFICATION_NOT_FOUND" -> Some("Notification introuvable.")
+  "PUBLICATION_RULES" -> Some("L'article ne remplit pas les conditions de publication de ce blog.")
+  "INVALID_STATE" -> Some("L'état de l'article ne permet pas cette action.")
   "VERSION_NOT_FOUND" -> Some("Version introuvable.")
   "USER_NOT_FOUND" -> Some("Utilisateur introuvable.")
   "UNAUTHENTICATED" -> Some("Connectez-vous d'abord.")

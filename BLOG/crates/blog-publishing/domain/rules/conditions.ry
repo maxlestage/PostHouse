@@ -1,0 +1,34 @@
+# Ce qu'un blog peut exiger d'un article avant de le publier.
+
+connues = ["content" "image_alt" "category" "review"]
+
+fn bloc_rempli?(bloc) = if bloc.type == "image"
+  then bloc.media_id != ""
+  else trim(bloc.content) != ""
+
+fn bloc_decrit?(bloc) = if bloc.type == "image"
+  then trim(bloc.alt) != ""
+  else true
+
+## `fiche` porte les blocs, l'état et les catégories de l'article.
+fn remplie?(regle fiche) = match regle
+  "content" -> any(fiche.blocs fn(b) = bloc_rempli?(b))
+  "image_alt" -> all(fiche.blocs fn(b) = bloc_decrit?(b))
+  "category" -> not is_empty(fiche.rangees)
+  "review" -> fiche.statut != "draft"
+  _ -> false
+end
+
+fn toutes?(regles fiche) = all(regles fn(r) = remplie?(r fiche))
+
+test "chaque règle regarde sa part de l'article"
+  vide = {blocs: [] statut: "draft" rangees: []}
+  image = {id: "a" type: "image" media_id: "m" alt: "" content: ""}
+  assert(toutes?([] vide) "sans règle, tout passe")
+  assert(not remplie?("content" vide) "aucun bloc")
+  assert(remplie?("content" {..vide blocs: [image]}) "une image est un contenu")
+  assert(not remplie?("image_alt" {..vide blocs: [image]}) "sans description")
+  assert(remplie?("image_alt" {..vide blocs: [{..image alt: "Un lac"}]}) "décrite")
+  assert(not remplie?("category" vide) "aucune catégorie")
+  assert(remplie?("review" {..vide statut: "review"}) "relu")
+end

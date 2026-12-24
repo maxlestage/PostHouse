@@ -2,6 +2,7 @@
 # ce module n'importe ni la base, ni le module des blogs.
 
 use "../../../blog-permissions/domain/rules/roles.ry" as roles
+use "../../../blog-publishing/domain/rules/conditions.ry" as conditions
 use "../../domain/rules/document.ry" as documents
 use "../../domain/rules/slug.ry" as slugs
 
@@ -103,8 +104,53 @@ fn supprimer(depots utilisateur_id article_id)
   depots.articles.effacer_article(billet.id maintenant())
 end
 
+fn mauvais_etat() = Err({status: 409 error: "INVALID_STATE"})
+
+## Prévient ceux qui peuvent publier dans ce blog, sauf l'expéditeur.
+fn prevenir_relecteurs(depots expediteur billet)
+  for membre in depots.blogs.membres_de(billet.blog_id) do
+    if membre.user_id != expediteur and roles.autorise?(membre.role_id "article.publish") then depots.notifications.ajouter_notification(membre.user_id "article.submitted" {article_id: billet.id})
+  end
+end
+
+## Un brouillon part en relecture : son auteur ne le modifie plus.
+fn soumettre(depots utilisateur_id article_id)
+  billet = acces(depots utilisateur_id article_id "article.update")?
+  if billet.status != "draft" then return mauvais_etat()
+  soumis = depots.articles.ecrire_etat(billet.id "review" None)?
+  prevenir_relecteurs(depots utilisateur_id soumis)
+  Ok(soumis)
+end
+
+## Un article en relecture redevient un brouillon : un éditeur le renvoie, ou
+## son auteur le reprend.
+fn renvoyer(depots utilisateur_id article_id)
+  billet = ok_or(depots.articles.article_par_id(article_id.valeur) {status: 404 error: "ARTICLE_NOT_FOUND"})?
+  role = ok_or(depots.blogs.role_de(billet.blog_id utilisateur_id) {status: 404 error: "ARTICLE_NOT_FOUND"})?
+  sien = billet.author_id == utilisateur_id and roles.autorise?(role "article.update")
+  permis = sien or roles.autorise?(role "article.publish")
+  if not permis then return Err({status: 403 error: "FORBIDDEN"})
+  if billet.status != "review" then return mauvais_etat()
+  renvoye = depots.articles.ecrire_etat(billet.id "draft" None)?
+  if billet.author_id != utilisateur_id then depots.notifications.ajouter_notification(billet.author_id "article.returned" {article_id: billet.id})
+  Ok(renvoye)
+end
+
+## L'article remplit-il ce que son blog exige avant de publier ?
+fn verifier_conditions(depots billet)
+  regles = depots.reglages.regles_publication(billet.blog_id)
+  if is_empty(regles) then return Ok(())
+  fiche = {
+    blocs: complet(depots billet).document.blocks
+    statut: billet.status
+    rangees: depots.categories.classes_d_article(billet.id)
+  }
+  if conditions.toutes?(regles fiche) then Ok(()) else Err({status: 422 error: "PUBLICATION_RULES"})
+end
+
 fn publier(depots utilisateur_id article_id)
   billet = acces(depots utilisateur_id article_id "article.publish")?
+  verifier_conditions(depots billet)?
   depots.articles.ecrire_etat(billet.id "published" maintenant())
 end
 
@@ -116,6 +162,7 @@ end
 fn programmer(depots utilisateur_id article_id texte)
   billet = acces(depots utilisateur_id article_id "article.publish")?
   date = date_utc(texte)?
+  verifier_conditions(depots billet)?
   depots.articles.ecrire_etat(billet.id "scheduled" date)
 end
 
