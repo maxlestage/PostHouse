@@ -1,0 +1,58 @@
+# L'isolation des blogs : changer un identifiant n'ouvre rien.
+
+fn blog_d_ada()
+  client.login("ada@example.com")
+  journal = client.post("/api/v1/blogs" {json: {name: "Journal" slug: "journal"}}).json
+  billet = client.post("/api/v1/blogs/{journal.id}/articles" {json: {title: "Privé"}}).json
+  {blog: journal billet: billet}
+end
+
+test "un autre utilisateur ne voit ni ne change rien"
+  ada = blog_d_ada()
+  client.login("mallory@example.com")
+  assert_eq(client.post("/api/v1/blogs" {json: {name: "Autre" slug: "autre"}}).status 201)
+  un_blog = "/api/v1/blogs/{ada.blog.id}"
+  un_article = "/api/v1/articles/{ada.billet.id}"
+  assert_eq(client.get("/api/v1/blogs").json.items.map(fn(b) = b.slug) ["autre"])
+  for route in [un_blog "{un_blog}/members" "{un_blog}/articles" un_article "{un_article}/versions"] do
+    assert_eq(client.get(route).status 404)
+  end
+  assert_eq(client.post("{un_blog}/articles" {json: {title: "Intrus"}}).status 404)
+  assert_eq(client.post("{un_blog}/members" {json: {email: "mallory@example.com" role: "admin"}}).status 404)
+  assert_eq(client.patch(un_article {json: {revision: 1 title: "Volé"}}).status 404)
+  assert_eq(client.delete(un_article).status 404)
+  assert_eq(client.post("{un_article}/publish").status 404)
+  assert_eq(client.post("{un_article}/unpublish").status 404)
+  assert_eq(client.post("{un_article}/schedule" {json: {publish_at: "2020-01-01T00:00:00Z"}}).status 404)
+  assert_eq(client.post("{un_article}/restore" {json: {version: 1}}).status 404)
+  client.login("ada@example.com")
+  intact = client.get(un_article).json
+  assert_eq(intact.title "Privé")
+  assert_eq(intact.status "draft")
+end
+
+test "un auteur écrit, mais ne publie pas et ne touche pas aux articles des autres"
+  ada = blog_d_ada()
+  client.login("bob@example.com")
+  client.login("ada@example.com")
+  invitation = client.post("/api/v1/blogs/{ada.blog.id}/members" {json: {email: "bob@example.com" role: "author"}})
+  assert_eq(invitation.status 201)
+  client.login("bob@example.com")
+  sien = client.post("/api/v1/blogs/{ada.blog.id}/articles" {json: {title: "De Bob"}})
+  assert_eq(sien.status 201)
+  assert_eq(client.post("/api/v1/articles/{sien.json.id}/publish").status 403)
+  assert_eq(client.patch("/api/v1/articles/{ada.billet.id}" {json: {revision: 1 title: "Bob"}}).status 403)
+  assert_eq(client.get("/api/v1/blogs/{ada.blog.id}/members").status 403)
+end
+
+test "la propriété ne se donne pas par invitation"
+  ada = blog_d_ada()
+  reponse = client.post("/api/v1/blogs/{ada.blog.id}/members" {json: {email: "ada@example.com" role: "owner"}})
+  assert_eq(reponse.status 403)
+end
+
+test "une écriture envoyée par un autre site est refusée"
+  client.login("ada@example.com")
+  reponse = client.post("/api/v1/blogs" {json: {name: "X" slug: "x"} headers: {"sec-fetch-site": "cross-site"}})
+  assert_eq(reponse.status 403)
+end

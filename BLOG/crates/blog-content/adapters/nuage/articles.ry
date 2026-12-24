@@ -1,0 +1,117 @@
+# Les tables des articles, gardées par NUAGE.
+
+articles = model("articles" {
+  blog: belongs_to("blogs" {on_delete: :cascade})
+  author: belongs_to("users")
+  title: field(:text {required: true min: 1 max: 200})
+  slug: field(:text {required: true min: 1 max: 80})
+  status: field(:text {one_of: ["draft" "scheduled" "published"] default: "draft"})
+  revision: field(:int {default: 1})
+  publish_at: :datetime
+  deleted_at: :datetime
+} {id: :uuid unique: [[:blog :slug]] index: [[:blog :status]]})
+
+article_contents = model("article_contents" {
+  article: belongs_to("articles" {on_delete: :cascade})
+  format: field(:text {default: "blocks"})
+  content: :json
+} {id: :uuid unique: [[:article :format]]})
+
+article_versions = model("article_versions" {
+  article: belongs_to("articles" {on_delete: :cascade})
+  author: belongs_to("users")
+  version: field(:int {required: true})
+  snapshot: :json
+} {id: :uuid unique: [[:article :version]]})
+
+fn vivants() = articles |> where(:deleted_at None)
+
+fn trouver(id) = vivants() |> where(:id id) |> db.first
+
+fn contenu(id)
+  trouve = article_contents |> where(:article_id id) |> db.first
+  match trouve
+    Some(ligne) -> Some(ligne.content)
+    None -> None
+  end
+end
+
+## Une page d'articles, et l'identifiant après lequel reprendre.
+fn lister(blog_id curseur taille)
+  base = vivants() |> where(:blog_id blog_id) |> order_by(:id) |> limit(taille + 1)
+  lignes = match curseur
+    Some(id) -> base |> where(:id ">" id) |> db.all
+    None -> db.all(base)
+  end
+  page = take(lignes taille)
+  suite = if len(lignes) > taille then Some(page[-1].id) else None
+  {items: page next_cursor: suite}
+end
+
+## Un article programmé est public dès que son heure est passée : aucune
+## tâche de fond n'est nécessaire.
+fn publics(blog_id maintenant) = vivants()
+  |> where(:blog_id blog_id)
+  |> where_any([[:status "published"] [[:status "scheduled"] [:publish_at "<=" maintenant]]])
+
+fn lister_publics(blog_id maintenant) = publics(blog_id maintenant)
+  |> order_by(:created_at :desc)
+  |> limit(50)
+  |> db.all
+
+fn publics_parmi(blog_id ids maintenant)
+  if is_empty(ids) then return []
+  publics(blog_id maintenant) |> where(:id :in ids) |> order_by(:created_at :desc) |> limit(50) |> db.all
+end
+
+fn trouver_public(blog_id slug maintenant) = publics(blog_id maintenant) |> where(:slug slug) |> db.first
+
+fn versions(id) = article_versions |> where(:article_id id) |> order_by(:version :desc) |> db.all
+
+fn version(id numero) = article_versions |> where(:article_id id) |> where(:version numero) |> db.first
+
+fn garder_version(billet document auteur_id) = db.insert(article_versions {
+  article_id: billet.id
+  author_id: auteur_id
+  version: billet.revision
+  snapshot: {title: billet.title document: document}
+})
+
+fn creer(donnees document) = db.transaction(fn()
+  billet = db.insert(articles donnees)?
+  db.insert(article_contents {article_id: billet.id content: document})?
+  garder_version(billet document donnees.author_id)?
+  Ok(billet)
+end)
+
+## Écrit seulement si l'article est encore à la révision que l'auteur a lue.
+fn modifier(id revision changements document auteur_id) = db.transaction(fn()
+  actuel = ok_or(trouver(id) {status: 404 error: "ARTICLE_NOT_FOUND"})?
+  if actuel.revision != revision then return Err({status: 409 error: "REVISION_CONFLICT"})
+  billet = db.update(articles id {..changements revision: revision + 1})?
+  db.upsert(article_contents {article_id: id format: "blocks" content: document} {on: [:article :format]})?
+  garder_version(billet document auteur_id)?
+  Ok(billet)
+end)
+
+fn changer_etat(id etat publish_at) = db.update(articles id {status: etat publish_at: publish_at})
+
+## La suppression est logique ; l'adresse redevient libre.
+fn supprimer(id maintenant) = db.update(articles id {deleted_at: maintenant slug: id})
+
+# Le port : ses noms diffèrent de ceux des services, car RYTHME lit
+# `depot.f(x)` comme `f(depot x)` quand le fichier appelant définit `f`.
+depot = {
+  article_par_id: trouver
+  contenu_de: contenu
+  page_articles: lister
+  articles_publics: lister_publics
+  articles_publics_parmi: publics_parmi
+  article_public: trouver_public
+  versions_de: versions
+  version_numero: version
+  ajouter_article: creer
+  ecrire_revision: modifier
+  ecrire_etat: changer_etat
+  effacer_article: supprimer
+}

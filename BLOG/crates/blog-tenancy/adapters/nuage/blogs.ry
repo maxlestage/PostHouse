@@ -1,0 +1,64 @@
+# Les tables des blogs et de leurs membres, gardées par NUAGE.
+
+blogs = model("blogs" {
+  owner: belongs_to("users")
+  name: field(:text {required: true min: 1 max: 120})
+  slug: field(:text {required: true unique: true min: 1 max: 80})
+  description: field(:text {default: "" max: 500})
+  status: field(:text {one_of: ["active" "archived"] default: "active"})
+} {id: :uuid})
+
+blog_members = model("blog_members" {
+  blog: belongs_to("blogs" {on_delete: :cascade})
+  user: belongs_to("users" {on_delete: :cascade})
+  role_id: field(:text {required: true one_of: ["owner" "admin" "editor" "author" "reader"]})
+} {id: :uuid unique: [[:blog :user]]})
+
+fn trouver(id) = db.find(blogs id)
+
+fn trouver_slug(slug) = blogs |> where(:slug slug) |> where(:status "active") |> db.first
+
+fn publics() = blogs |> where(:status "active") |> order_by(:name) |> limit(50) |> db.all
+
+fn role(blog_id utilisateur_id)
+  trouve = blog_members |> where(:blog_id blog_id) |> where(:user_id utilisateur_id) |> db.first
+  match trouve
+    Some(membre) -> Some(membre.role_id)
+    None -> None
+  end
+end
+
+fn de_l_utilisateur(utilisateur_id)
+  adhesions = blog_members |> where(:user_id utilisateur_id) |> db.all
+  if is_empty(adhesions) then return []
+  blogs |> where(:id :in adhesions.map(fn(m) = m.blog_id)) |> order_by(:name) |> db.all
+end
+
+fn membres(blog_id) = blog_members |> where(:blog_id blog_id) |> db.all
+
+fn creer(utilisateur_id donnees) = db.transaction(fn()
+  cree = db.insert(blogs {..donnees owner_id: utilisateur_id})?
+  db.insert(blog_members {blog_id: cree.id user_id: utilisateur_id role_id: "owner"})?
+  Ok(cree)
+end)
+
+fn inviter(blog_id courriel role_id)
+  trouve = auth.users |> where(:email lower(trim(courriel))) |> db.first
+  match trouve
+    Some(compte) -> db.insert(blog_members {blog_id: blog_id user_id: compte.id role_id: role_id})
+    None -> Err({status: 404 error: "USER_NOT_FOUND"})
+  end
+end
+
+# Le port : ses noms diffèrent de ceux des services, car RYTHME lit
+# `depot.f(x)` comme `f(depot x)` quand le fichier appelant définit `f`.
+depot = {
+  blog_par_id: trouver
+  blog_par_adresse: trouver_slug
+  blogs_publics: publics
+  role_de: role
+  blogs_de: de_l_utilisateur
+  membres_de: membres
+  ajouter_blog: creer
+  ajouter_membre: inviter
+}

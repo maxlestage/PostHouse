@@ -1,0 +1,54 @@
+# Les erreurs normalisées : un code stable, un message, un identifiant de requête.
+
+fn phrase(code) = match code
+  "ARTICLE_NOT_FOUND" -> Some("Article introuvable.")
+  "BLOG_NOT_FOUND" -> Some("Blog introuvable.")
+  "PAGE_NOT_FOUND" -> Some("Page introuvable.")
+  "CATEGORY_NOT_FOUND" -> Some("Catégorie introuvable.")
+  "TAG_NOT_FOUND" -> Some("Tag introuvable.")
+  "VERSION_NOT_FOUND" -> Some("Version introuvable.")
+  "USER_NOT_FOUND" -> Some("Utilisateur introuvable.")
+  "UNAUTHENTICATED" -> Some("Connectez-vous d'abord.")
+  "FORBIDDEN" -> Some("Vous n'avez pas ce droit.")
+  "REVISION_CONFLICT" -> Some("L'article a changé depuis votre lecture.")
+  "INVALID_DOCUMENT" -> Some("Le contenu de l'article est invalide.")
+  "INVALID_JSON" -> Some("Le corps doit être un objet JSON.")
+  "INVALID_PARAMETER" -> Some("Un paramètre est invalide.")
+  "UNKNOWN_FIELD" -> Some("Un champ n'est pas accepté.")
+  "NOT_FOUND" -> Some("Ressource introuvable.")
+  "INTERNAL_ERROR" -> Some("Une erreur interne est survenue.")
+  _ -> None
+end
+
+fn code_du_statut(statut) = match statut
+  400 -> "BAD_REQUEST"
+  401 -> "UNAUTHENTICATED"
+  403 -> "FORBIDDEN"
+  404 -> "NOT_FOUND"
+  405 -> "METHOD_NOT_ALLOWED"
+  409 -> "CONFLICT"
+  413 -> "BODY_TOO_LARGE"
+  422 -> "VALIDATION_ERROR"
+  _ -> if statut >= 500 then "INTERNAL_ERROR" else "REQUEST_ERROR"
+end
+
+## Le code et le message publics d'une erreur : rien d'interne ne sort d'un 500.
+fn publique(statut message)
+  code = if statut < 500 and matches(message "[A-Z][A-Z0-9_]+") then message else code_du_statut(statut)
+  {code: code message: unwrap_or(phrase(code) message)}
+end
+
+fn reponse(statut message)
+  id = uuid()
+  erreur = publique(statut message)
+  json({error: {code: erreur.code message: erreur.message request_id: id}} statut)
+    |> with_header("x-request-id" id)
+end
+
+test "un code connu reçoit son message"
+  assert_eq(publique(404 "ARTICLE_NOT_FOUND") {code: "ARTICLE_NOT_FOUND" message: "Article introuvable."})
+end
+
+test "le détail d'une erreur interne n'est pas montré"
+  assert_eq(publique(500 "secret interne").message "Une erreur interne est survenue.")
+end

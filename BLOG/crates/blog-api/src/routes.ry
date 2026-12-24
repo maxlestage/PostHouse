@@ -1,0 +1,187 @@
+# L'API REST, montée sous /api/v1. Elle lit et vérifie les requêtes ; les
+# droits et les règles sont dans les services.
+
+use "../../blog-identifiers/src/lib.ry" as ids
+use "../../blog-tenancy/application/services/blogs.ry" as blogs
+use "../../blog-content/application/services/articles.ry" as articles
+use "../../blog-content/domain/rules/document.ry" as documents
+
+fn invalide() = Err({status: 422 error: "INVALID_PARAMETER"})
+
+fn utilisateur(req) = match req.user()
+  Some(compte) -> Ok(compte.id)
+  None -> Err({status: 401 error: "UNAUTHENTICATED"})
+end
+
+## Le corps JSON, s'il n'a que des champs acceptés.
+fn corps(req acceptes)
+  donnees = map_err(req.json() fn(_) = {status: 400 error: "INVALID_JSON"})?
+  if type_of(donnees) != "Record" then return Err({status: 400 error: "INVALID_JSON"})
+  if any(keys(donnees) fn(nom) = not contains(acceptes nom)) then return Err({status: 422 error: "UNKNOWN_FIELD"})
+  Ok(donnees)
+end
+
+fn de_sorte(donnees nom sorte) = match get(donnees nom)
+  Some(valeur) -> if type_of(valeur) == sorte then Ok(valeur) else invalide()
+  None -> invalide()
+end
+
+## Un champ facultatif, mais de la bonne sorte quand il est donné.
+fn facultatif(donnees nom sorte defaut) = if contains(keys(donnees) nom)
+  then de_sorte(donnees nom sorte)
+  else Ok(defaut)
+
+fn taille_de_page(req) = match get(req.query "limit")
+  None -> Ok(20)
+  Some(valeur) -> match parse_int(valeur)
+    Ok(n) -> if n >= 1 and n <= 100 then Ok(n) else invalide()
+    Err(_) -> invalide()
+  end
+end
+
+fn curseur(req) = match get(req.query "cursor")
+  None -> Ok(None)
+  Some(valeur) -> if ids.uuid?(valeur) then Ok(Some(valeur)) else invalide()
+end
+
+fn lister_blogs(depots req)
+  moi = utilisateur(req)?
+  json({items: blogs.lister(depots.blogs moi)})
+end
+
+fn creer_blog(depots req)
+  moi = utilisateur(req)?
+  donnees = corps(req ["name" "slug" "description"])?
+  nom = de_sorte(donnees "name" "Text")?
+  adresse = de_sorte(donnees "slug" "Text")?
+  if not matches(adresse "[a-z0-9]+(-[a-z0-9]+)*") then return invalide()
+  description = facultatif(donnees "description" "Text" "")?
+  cree = blogs.creer(depots.blogs moi {name: nom slug: adresse description: description})?
+  json(cree 201)
+end
+
+fn consulter_blog(depots req)
+  moi = utilisateur(req)?
+  id = ids.blog_id(req.params.id)?
+  trouve = blogs.consulter(depots.blogs moi id)?
+  json(trouve)
+end
+
+fn lister_membres(depots req)
+  moi = utilisateur(req)?
+  id = ids.blog_id(req.params.id)?
+  liste = blogs.membres(depots.blogs moi id)?
+  json({items: liste})
+end
+
+fn inviter_membre(depots req)
+  moi = utilisateur(req)?
+  id = ids.blog_id(req.params.id)?
+  donnees = corps(req ["email" "role"])?
+  courriel = de_sorte(donnees "email" "Text")?
+  role = de_sorte(donnees "role" "Text")?
+  membre = blogs.inviter(depots.blogs moi id courriel role)?
+  json(membre 201)
+end
+
+fn lister_articles(depots req)
+  moi = utilisateur(req)?
+  id = ids.blog_id(req.params.id)?
+  apres = curseur(req)?
+  taille = taille_de_page(req)?
+  liste = articles.lister(depots moi id apres taille)?
+  json(liste)
+end
+
+fn creer_article(depots req)
+  moi = utilisateur(req)?
+  id = ids.blog_id(req.params.id)?
+  donnees = corps(req ["title" "slug" "document"])?
+  titre = de_sorte(donnees "title" "Text")?
+  adresse = facultatif(donnees "slug" "Text" titre)?
+  document = facultatif(donnees "document" "Record" documents.vide())?
+  cree = articles.creer(depots moi id {title: titre slug: adresse document: document})?
+  json(cree 201)
+end
+
+fn consulter_article(depots req)
+  moi = utilisateur(req)?
+  id = ids.article_id(req.params.id)?
+  trouve = articles.consulter(depots moi id)?
+  json(trouve)
+end
+
+fn modifier_article(depots req)
+  moi = utilisateur(req)?
+  id = ids.article_id(req.params.id)?
+  donnees = corps(req ["revision" "title" "slug" "document"])?
+  revision = de_sorte(donnees "revision" "Int")?
+  facultatif(donnees "title" "Text" "")?
+  facultatif(donnees "slug" "Text" "")?
+  facultatif(donnees "document" "Record" {})?
+  modifie = articles.modifier(depots moi id revision remove(donnees "revision"))?
+  json(modifie)
+end
+
+fn supprimer_article(depots req)
+  moi = utilisateur(req)?
+  id = ids.article_id(req.params.id)?
+  articles.supprimer(depots moi id)?
+  no_content()
+end
+
+fn publier_article(depots req)
+  moi = utilisateur(req)?
+  id = ids.article_id(req.params.id)?
+  publie = articles.publier(depots moi id)?
+  json(publie)
+end
+
+fn depublier_article(depots req)
+  moi = utilisateur(req)?
+  id = ids.article_id(req.params.id)?
+  retire = articles.depublier(depots moi id)?
+  json(retire)
+end
+
+fn programmer_article(depots req)
+  moi = utilisateur(req)?
+  id = ids.article_id(req.params.id)?
+  donnees = corps(req ["publish_at"])?
+  date = de_sorte(donnees "publish_at" "Text")?
+  programme = articles.programmer(depots moi id date)?
+  json(programme)
+end
+
+fn lister_versions(depots req)
+  moi = utilisateur(req)?
+  id = ids.article_id(req.params.id)?
+  liste = articles.versions(depots moi id)?
+  json({items: liste})
+end
+
+fn restaurer_article(depots req)
+  moi = utilisateur(req)?
+  id = ids.article_id(req.params.id)?
+  donnees = corps(req ["version"])?
+  numero = de_sorte(donnees "version" "Int")?
+  restaure = articles.restaurer(depots moi id numero)?
+  json(restaure)
+end
+
+fn api(depots) = app("API BLOG")
+  |> on_get("/blogs" fn(req) = lister_blogs(depots req))
+  |> on_post("/blogs" fn(req) = creer_blog(depots req))
+  |> on_get("/blogs/:id" fn(req) = consulter_blog(depots req))
+  |> on_get("/blogs/:id/members" fn(req) = lister_membres(depots req))
+  |> on_post("/blogs/:id/members" fn(req) = inviter_membre(depots req))
+  |> on_get("/blogs/:id/articles" fn(req) = lister_articles(depots req))
+  |> on_post("/blogs/:id/articles" fn(req) = creer_article(depots req))
+  |> on_get("/articles/:id" fn(req) = consulter_article(depots req))
+  |> on_patch("/articles/:id" fn(req) = modifier_article(depots req))
+  |> on_delete("/articles/:id" fn(req) = supprimer_article(depots req))
+  |> on_post("/articles/:id/publish" fn(req) = publier_article(depots req))
+  |> on_post("/articles/:id/unpublish" fn(req) = depublier_article(depots req))
+  |> on_post("/articles/:id/schedule" fn(req) = programmer_article(depots req))
+  |> on_get("/articles/:id/versions" fn(req) = lister_versions(depots req))
+  |> on_post("/articles/:id/restore" fn(req) = restaurer_article(depots req))

@@ -1,0 +1,52 @@
+# Les cas d'utilisation des pages. Seuls les rôles qui publient y touchent.
+
+use "../../../blog-permissions/domain/rules/roles.ry" as roles
+use "../../../blog-content/domain/rules/document.ry" as documents
+use "../../../blog-content/domain/rules/slug.ry" as slugs
+
+fn exiger_role(depots utilisateur_id blog_id absent) = match depots.blogs.role_de(blog_id utilisateur_id)
+  None -> Err({status: 404 error: absent})
+  Some(role) -> if roles.autorise?(role "article.publish") then Ok(role) else Err({status: 403 error: "FORBIDDEN"})
+end
+
+fn consulter(depots utilisateur_id page_id)
+  feuille = ok_or(depots.pages.page_par_id(page_id.valeur) {status: 404 error: "PAGE_NOT_FOUND"})?
+  exiger_role(depots utilisateur_id feuille.blog_id "PAGE_NOT_FOUND")?
+  Ok(feuille)
+end
+
+fn lister(depots utilisateur_id blog_id)
+  exiger_role(depots utilisateur_id blog_id.valeur "BLOG_NOT_FOUND")?
+  Ok(depots.pages.pages_du_blog(blog_id.valeur))
+end
+
+fn creer(depots utilisateur_id blog_id donnees)
+  exiger_role(depots utilisateur_id blog_id.valeur "BLOG_NOT_FOUND")?
+  document = documents.valider(donnees.document)?
+  depots.pages.ajouter_page({
+    blog_id: blog_id.valeur
+    title: donnees.title
+    slug: slugs.depuis(donnees.slug)
+    content: document
+  })
+end
+
+fn modifier(depots utilisateur_id page_id changements)
+  feuille = consulter(depots utilisateur_id page_id)?
+  document = documents.valider(unwrap_or(get(changements "document") feuille.content))?
+  depots.pages.ecrire_page(feuille.id {
+    title: unwrap_or(get(changements "title") feuille.title)
+    slug: slugs.depuis(unwrap_or(get(changements "slug") feuille.slug))
+    content: document
+  })
+end
+
+fn changer_statut(depots utilisateur_id page_id statut)
+  feuille = consulter(depots utilisateur_id page_id)?
+  depots.pages.ecrire_page(feuille.id {status: statut})
+end
+
+fn supprimer(depots utilisateur_id page_id)
+  feuille = consulter(depots utilisateur_id page_id)?
+  Ok(depots.pages.effacer_page(feuille.id))
+end

@@ -1,0 +1,80 @@
+# Catégories, tags et pages : usage, et isolation entre blogs.
+
+fn nouveau_blog(adresse)
+  reponse = client.post("/api/v1/blogs" {json: {name: "Journal" slug: adresse}})
+  assert_eq(reponse.status 201)
+  reponse.json
+end
+
+fn nouvelle_classe(blog_id sorte nom)
+  reponse = client.post("/api/v1/blogs/{blog_id}/{sorte}" {json: {name: nom}})
+  assert_eq(reponse.status 201)
+  reponse.json
+end
+
+test "un article se classe, et sa catégorie le montre une fois publié"
+  client.login("ada@example.com")
+  journal = nouveau_blog("journal")
+  billet = client.post("/api/v1/blogs/{journal.id}/articles" {json: {title: "Randonnée"}}).json
+  for [sorte chemin] in [["categories" "category"] ["tags" "tag"]] do
+    classe = nouvelle_classe(journal.id sorte "Été")
+    assert_eq(classe.slug "ete")
+    assert_eq(client.patch("/api/v1/articles/{billet.id}/{sorte}" {json: {ids: [classe.id]}}).status 200)
+    publique = client.get("/blog/journal/{chemin}/ete")
+    assert_eq(publique.status 200)
+    assert(not publique.body.contains("Randonnée") "le brouillon reste caché")
+  end
+  assert_eq(client.post("/api/v1/articles/{billet.id}/publish").status 200)
+  assert(client.get("/blog/journal/category/ete").body.contains("Randonnée") "par catégorie")
+  assert(client.get("/blog/journal/tag/ete").body.contains("Randonnée") "par tag")
+  assert_eq(client.patch("/api/v1/articles/{billet.id}/tags" {json: {ids: []}}).status 200)
+  assert(not client.get("/blog/journal/tag/ete").body.contains("Randonnée") "le tag est retiré")
+end
+
+test "une catégorie se renomme, reste unique et se supprime"
+  client.login("ada@example.com")
+  journal = nouveau_blog("journal")
+  classe = nouvelle_classe(journal.id "categories" "Voyage")
+  assert_eq(client.post("/api/v1/blogs/{journal.id}/categories" {json: {name: "Voyage"}}).status 409)
+  renommee = client.patch("/api/v1/categories/{classe.id}" {json: {name: "Voyages"}})
+  assert_eq(renommee.json.name "Voyages")
+  assert_eq(renommee.json.slug "voyage")
+  assert_eq(client.delete("/api/v1/categories/{classe.id}").status 204)
+  assert_eq(len(client.get("/api/v1/blogs/{journal.id}/categories").json.items) 0)
+end
+
+test "une page est invisible tant qu'elle n'est pas publiée"
+  client.login("ada@example.com")
+  journal = nouveau_blog("journal")
+  document = {schema_version: 1 type: "document" blocks: [{id: "a" type: "paragraph" content: "<b>Bonjour</b>"}]}
+  feuille = client.post("/api/v1/blogs/{journal.id}/pages" {json: {title: "À propos" document: document}})
+  assert_eq(feuille.status 201)
+  route = "/api/v1/pages/{feuille.json.id}"
+  assert_eq(client.get("/blog/journal/page/a-propos").status 404)
+  assert_eq(client.post("{route}/publish").status 200)
+  vue = client.get("/blog/journal/page/a-propos")
+  assert_eq(vue.status 200)
+  assert(not vue.body.contains("<b>Bonjour") "le HTML est échappé")
+  assert_eq(client.patch(route {json: {title: "Qui suis-je"}}).json.title "Qui suis-je")
+  assert_eq(client.delete(route).status 204)
+  assert_eq(client.get(route).status 404)
+end
+
+test "les catégories et les pages d'un autre blog sont hors de portée"
+  client.login("ada@example.com")
+  journal = nouveau_blog("journal")
+  classe = nouvelle_classe(journal.id "categories" "Privée")
+  feuille = client.post("/api/v1/blogs/{journal.id}/pages" {json: {title: "Secrète"}}).json
+  client.login("mallory@example.com")
+  autre = nouveau_blog("autre")
+  billet = client.post("/api/v1/blogs/{autre.id}/articles" {json: {title: "Intrus"}}).json
+  assert_eq(client.patch("/api/v1/articles/{billet.id}/categories" {json: {ids: [classe.id]}}).status 422)
+  assert_eq(client.patch("/api/v1/categories/{classe.id}" {json: {name: "Volée"}}).status 404)
+  assert_eq(client.delete("/api/v1/categories/{classe.id}").status 404)
+  assert_eq(client.get("/api/v1/blogs/{journal.id}/categories").status 404)
+  assert_eq(client.get("/api/v1/blogs/{journal.id}/pages").status 404)
+  assert_eq(client.get("/api/v1/pages/{feuille.id}").status 404)
+  assert_eq(client.patch("/api/v1/pages/{feuille.id}" {json: {title: "Volée"}}).status 404)
+  assert_eq(client.post("/api/v1/pages/{feuille.id}/publish").status 404)
+  assert_eq(client.delete("/api/v1/pages/{feuille.id}").status 404)
+end

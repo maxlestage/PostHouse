@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  blog:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: BLOG
+    steps:
+      - uses: actions/checkout@v4
+      - name: Installer Rythme et Facile
+        run: |
+          curl -fsSL https://pub-557c67d3ac8344c8a14acaf22f106562.r2.dev/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
+          rythme install facile
+          facile version
+      - name: Analyse statique
+        run: facile check .
+      - name: Tests
+        run: facile test .
+      - name: Le serveur démarre sur un dossier NUAGE chiffré
+        run: |
+          export APP_KEY="$(openssl rand -hex 32)" NUAGE_ENCRYPTION_KEY="$(openssl rand -hex 32)"
+          facile serve . --port 3100 --workers 2 &
+          serveur=$!
+          trap 'kill $serveur' EXIT
+          for i in $(seq 1 60); do
+            curl -fs http://127.0.0.1:3100/health > sante.json && break
+            sleep 0.5
+          done
+          cat sante.json
+          grep -Eq '"kind": ?"nuage"' sante.json
+          curl -fs http://127.0.0.1:3100/ | grep -q '<h1>BLOG</h1>'
