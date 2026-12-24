@@ -1,0 +1,46 @@
+# Les cas d'utilisation communs aux catégories et aux tags. `rayon` est le
+# dépôt de l'une ou l'autre sorte.
+
+use "../../blog-permissions/domain/rules/roles.ry" as roles
+use "../../blog-content/application/services/articles.ry" as articles
+use "../../blog-content/domain/rules/slug.ry" as slugs
+
+## La catégorie ou le tag, si l'utilisateur peut classer dans son blog.
+## Hors de ses blogs, elle n'existe pas.
+fn acces_classe(depots rayon utilisateur_id classe_id)
+  absente = {status: 404 error: rayon.code}
+  trouvee = ok_or(rayon.classe_par_id(classe_id.valeur) absente)?
+  match depots.blogs.role_de(trouvee.blog_id utilisateur_id)
+    None -> Err(absente)
+    Some(role) -> if roles.autorise?(role "article.publish") then Ok(trouvee) else Err({status: 403 error: "FORBIDDEN"})
+  end
+end
+
+fn lister(depots rayon utilisateur_id blog_id)
+  articles.role_sur(depots utilisateur_id blog_id.valeur "blog.read")?
+  Ok(rayon.classes_du_blog(blog_id.valeur))
+end
+
+fn creer(depots rayon utilisateur_id blog_id nom)
+  articles.role_sur(depots utilisateur_id blog_id.valeur "article.publish")?
+  rayon.ajouter_classe({blog_id: blog_id.valeur name: nom slug: slugs.depuis(nom)})
+end
+
+## L'adresse ne change pas : les liens publiés restent vrais.
+fn renommer(depots rayon utilisateur_id classe_id nom)
+  trouvee = acces_classe(depots rayon utilisateur_id classe_id)?
+  rayon.renommer_classe(trouvee.id nom)
+end
+
+fn supprimer(depots rayon utilisateur_id classe_id)
+  trouvee = acces_classe(depots rayon utilisateur_id classe_id)?
+  Ok(rayon.effacer_classe(trouvee.id))
+end
+
+## Classe un article. Chaque identifiant doit être du blog de l'article.
+fn classer(depots rayon utilisateur_id article_id ids)
+  billet = articles.acces(depots utilisateur_id article_id "article.update")?
+  connus = rayon.classes_du_blog(billet.blog_id).map(fn(c) = c.id)
+  if not all(ids fn(id) = contains(connus id)) then return Err({status: 422 error: "INVALID_PARAMETER"})
+  rayon.reclasser(billet.id connus.filter(fn(id) = contains(ids id)))
+end

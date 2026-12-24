@@ -50,13 +50,15 @@ fn inviter(blog_id courriel role_id)
   end
 end
 
+# Le port : ses noms diffèrent de ceux des services, car RYTHME lit
+# `depot.f(x)` comme `f(depot x)` quand le fichier appelant définit `f`.
 depot = {
-  trouver: trouver
-  trouver_slug: trouver_slug
-  publics: publics
-  role: role
-  de_l_utilisateur: de_l_utilisateur
-  membres: membres
-  creer: creer
-  inviter: inviter
+  blog_par_id: trouver
+  blog_par_adresse: trouver_slug
+  blogs_publics: publics
+  role_de: role
+  blogs_de: de_l_utilisateur
+  membres_de: membres
+  ajouter_blog: creer
+  ajouter_membre: inviter
 }

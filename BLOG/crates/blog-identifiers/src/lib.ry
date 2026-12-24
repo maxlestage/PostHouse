@@ -1,6 +1,6 @@
 # Des identifiants typés : un BlogId n'est pas un ArticleId.
 
-type Identifiant = BlogId(valeur) | ArticleId(valeur)
+type Identifiant = BlogId(valeur) | ArticleId(valeur) | PageId(valeur) | ClasseId(valeur)
 
 fn uuid?(texte) = matches(texte "[0-9a-f]\{8}-[0-9a-f]\{4}-[0-9a-f]\{4}-[0-9a-f]\{4}-[0-9a-f]\{12}")
 
@@ -11,6 +11,15 @@ fn blog_id(texte) = if uuid?(lower(texte))
 fn article_id(texte) = if uuid?(lower(texte))
   then Ok(ArticleId(lower(texte)))
   else Err({status: 404 error: "ARTICLE_NOT_FOUND"})
+
+fn page_id(texte) = if uuid?(lower(texte))
+  then Ok(PageId(lower(texte)))
+  else Err({status: 404 error: "PAGE_NOT_FOUND"})
+
+## Une catégorie ou un tag ; `code` est l'erreur propre à sa sorte.
+fn classe_id(texte code) = if uuid?(lower(texte))
+  then Ok(ClasseId(lower(texte)))
+  else Err({status: 404 error: code})
 
 test "seul un UUID est un identifiant"
   assert(is_ok(blog_id(uuid())) "un UUID est accepté")

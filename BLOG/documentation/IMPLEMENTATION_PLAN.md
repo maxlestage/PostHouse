@@ -23,7 +23,7 @@ Une tâche est terminée quand ses tests passent en CI. « Écrit » veut dire :
 | Moteur HTTP PAQUETS dans FACILE | dépôt Facile, `src/server` | accès à PAQUETS | la suite de tests de FACILE passe sur PAQUETS |
 | Connexion JSON, codes de récupération | dépôt Facile, `src/auth` | rien | tests de force brute et de révocation |
 | Journaux et audit | `crates/blog-audit/` | identifiants | aucun secret dans une ligne de journal |
-| Pages, catégories, tags | `crates/blog-pages/`, `blog-categories/`, `blog-tags/` | tenancy | isolation par blog |
+| Pages, catégories, tags (écrit, à valider par la CI) | `crates/blog-pages/`, `blog-categories/`, `blog-tags/`, `blog-application/src/classement.ry`, `blog-database-nuage/src/classement.ry` | content, permissions | `tests/api/classement_test.ry` : isolation par blog |
 | Éditeur visuel | `interfaces/editor/`, `crates/blog-editor/` | content | sauvegarde automatique, conflit entre onglets |
 | Médias | `crates/blog-media/`, `blog-storage/`, `blog-images/` | tenancy | SVG et types falsifiés refusés |
 | Thèmes et constructeur | `crates/blog-themes/`, `themes/` | content | un thème invalide n'est pas activé |

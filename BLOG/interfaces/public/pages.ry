@@ -11,7 +11,7 @@ fn cadre(reglages corps) = page({..reglages lang: "fr" theme: true} [
 fn liste_ou(elements vide) = if is_empty(elements) then p(vide) else ul(elements)
 
 fn accueil(depots req)
-  liens = depots.blogs.publics().map(fn(b) = li(a({href: "/blog/{b.slug}"} b.name)))
+  liens = depots.blogs.blogs_publics().map(fn(b) = li(a({href: "/blog/{b.slug}"} b.name)))
   cadre({title: "BLOG" description: "Create. Publish. Own."} [
     h1("BLOG")
     p("Create. Publish. Own.")
@@ -20,8 +20,8 @@ fn accueil(depots req)
 end
 
 fn blog(depots req)
-  trouve = ok_or(depots.blogs.trouver_slug(req.params.blog) :not_found)?
-  billets = depots.articles.lister_publics(trouve.id contenu.maintenant())
+  trouve = ok_or(depots.blogs.blog_par_adresse(req.params.blog) :not_found)?
+  billets = depots.articles.articles_publics(trouve.id contenu.maintenant())
   liens = billets.map(fn(b) = li(a({href: "/blog/{trouve.slug}/{b.slug}"} b.title)))
   cadre({title: trouve.name description: trouve.description url: "/blog/{trouve.slug}"} [
     h1(trouve.name)
@@ -31,9 +31,9 @@ fn blog(depots req)
 end
 
 fn billet(depots req)
-  trouve = ok_or(depots.blogs.trouver_slug(req.params.blog) :not_found)?
-  publie = ok_or(depots.articles.trouver_public(trouve.id req.params.article contenu.maintenant()) :not_found)?
-  document = unwrap_or(depots.articles.contenu(publie.id) documents.vide())
+  trouve = ok_or(depots.blogs.blog_par_adresse(req.params.blog) :not_found)?
+  publie = ok_or(depots.articles.article_public(trouve.id req.params.article contenu.maintenant()) :not_found)?
+  document = unwrap_or(depots.articles.contenu_de(publie.id) documents.vide())
   adresse = "/blog/{trouve.slug}/{publie.slug}"
   cadre({
     title: publie.title
@@ -43,6 +43,29 @@ fn billet(depots req)
   } [
     article([h1(publie.title) documents.vue(document)])
     p(a({href: "/blog/{trouve.slug}"} "Tous les articles de {trouve.name}"))
+  ])
+end
+
+## Les articles publics d'une catégorie ou d'un tag.
+fn classe(depots rayon req)
+  trouve = ok_or(depots.blogs.blog_par_adresse(req.params.blog) :not_found)?
+  rangee = ok_or(rayon.classe_par_adresse(trouve.id req.params.classe) :not_found)?
+  billets = depots.articles.articles_publics_parmi(trouve.id rayon.articles_classes(rangee.id) contenu.maintenant())
+  liens = billets.map(fn(b) = li(a({href: "/blog/{trouve.slug}/{b.slug}"} b.title)))
+  cadre({title: "{rangee.name} - {trouve.name}"} [
+    h1(rangee.name)
+    liste_ou(liens "Aucun article publié.")
+    p(a({href: "/blog/{trouve.slug}"} "Tous les articles de {trouve.name}"))
+  ])
+end
+
+## Une page personnalisée publiée.
+fn libre(depots req)
+  trouve = ok_or(depots.blogs.blog_par_adresse(req.params.blog) :not_found)?
+  feuille = ok_or(depots.pages.page_publique(trouve.id req.params.page) :not_found)?
+  cadre({title: feuille.title url: "/blog/{trouve.slug}/page/{feuille.slug}"} [
+    article([h1(feuille.title) documents.vue(feuille.content)])
+    p(a({href: "/blog/{trouve.slug}"} trouve.name))
   ])
 end
 

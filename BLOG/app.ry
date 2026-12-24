@@ -4,10 +4,19 @@
 use "crates/blog-errors/src/lib.ry" as erreurs
 use "crates/blog-tenancy/adapters/nuage/blogs.ry" as blogs_nuage
 use "crates/blog-content/adapters/nuage/articles.ry" as articles_nuage
-use "crates/blog-api/src/routes.ry" as routes
+use "crates/blog-categories/adapters/nuage/categories.ry" as categories_nuage
+use "crates/blog-tags/adapters/nuage/tags.ry" as tags_nuage
+use "crates/blog-pages/adapters/nuage/pages.ry" as pages_nuage
+use "crates/blog-api/src/contenus.ry" as routes
 use "interfaces/public/pages.ry" as pages
 
-depots = {blogs: blogs_nuage.depot articles: articles_nuage.depot}
+depots = {
+  blogs: blogs_nuage.depot
+  articles: articles_nuage.depot
+  categories: categories_nuage.depot
+  tags: tags_nuage.depot
+  pages: pages_nuage.depot
+}
 
 fn en_cas_d_erreur(req statut message) = if starts_with(req.path "/api/")
   then erreurs.reponse(statut message)
@@ -23,11 +32,19 @@ app("BLOG")
     articles_nuage.articles
     articles_nuage.article_contents
     articles_nuage.article_versions
+    categories_nuage.categories
+    categories_nuage.article_categories
+    tags_nuage.tags
+    tags_nuage.article_tags
+    pages_nuage.pages
   ])
   |> mount("/api/v1" routes.api(depots))
   |> on_get("/" fn(req) = pages.accueil(depots req))
   |> on_get("/blog/:blog" fn(req) = pages.blog(depots req))
   |> on_get("/blog/:blog/:article" fn(req) = pages.billet(depots req))
+  |> on_get("/blog/:blog/category/:classe" fn(req) = pages.classe(depots depots.categories req))
+  |> on_get("/blog/:blog/tag/:classe" fn(req) = pages.classe(depots depots.tags req))
+  |> on_get("/blog/:blog/page/:page" fn(req) = pages.libre(depots req))
   |> health()
   |> on_error(en_cas_d_erreur)
   |> middleware(mw.shield())

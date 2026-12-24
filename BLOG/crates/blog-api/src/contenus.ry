@@ -1,0 +1,116 @@
+# Les routes des catégories, des tags et des pages, ajoutées à l'API v1.
+
+use "routes.ry" as base
+use "../../blog-identifiers/src/lib.ry" as ids
+use "../../blog-application/src/classement.ry" as classement
+use "../../blog-pages/application/services/pages.ry" as feuilles
+use "../../blog-content/domain/rules/document.ry" as documents
+
+fn lister_classes(depots rayon req)
+  moi = base.utilisateur(req)?
+  id = ids.blog_id(req.params.id)?
+  liste = classement.lister(depots rayon moi id)?
+  json({items: liste})
+end
+
+fn creer_classe(depots rayon req)
+  moi = base.utilisateur(req)?
+  id = ids.blog_id(req.params.id)?
+  donnees = base.corps(req ["name"])?
+  nom = base.de_sorte(donnees "name" "Text")?
+  cree = classement.creer(depots rayon moi id nom)?
+  json(cree 201)
+end
+
+fn renommer_classe_api(depots rayon req)
+  moi = base.utilisateur(req)?
+  id = ids.classe_id(req.params.id rayon.code)?
+  donnees = base.corps(req ["name"])?
+  nom = base.de_sorte(donnees "name" "Text")?
+  modifiee = classement.renommer(depots rayon moi id nom)?
+  json(modifiee)
+end
+
+fn supprimer_classe(depots rayon req)
+  moi = base.utilisateur(req)?
+  id = ids.classe_id(req.params.id rayon.code)?
+  classement.supprimer(depots rayon moi id)?
+  no_content()
+end
+
+fn classer_article(depots rayon req)
+  moi = base.utilisateur(req)?
+  id = ids.article_id(req.params.id)?
+  donnees = base.corps(req ["ids"])?
+  choisis = base.de_sorte(donnees "ids" "List")?
+  classes = classement.classer(depots rayon moi id choisis)?
+  json({ids: classes})
+end
+
+fn avec_classement(application depots nom rayon) = application
+  |> on_get("/blogs/:id/{nom}" fn(req) = lister_classes(depots rayon req))
+  |> on_post("/blogs/:id/{nom}" fn(req) = creer_classe(depots rayon req))
+  |> on_patch("/{nom}/:id" fn(req) = renommer_classe_api(depots rayon req))
+  |> on_delete("/{nom}/:id" fn(req) = supprimer_classe(depots rayon req))
+  |> on_patch("/articles/:id/{nom}" fn(req) = classer_article(depots rayon req))
+
+fn lister_pages(depots req)
+  moi = base.utilisateur(req)?
+  id = ids.blog_id(req.params.id)?
+  liste = feuilles.lister(depots moi id)?
+  json({items: liste})
+end
+
+fn creer_page(depots req)
+  moi = base.utilisateur(req)?
+  id = ids.blog_id(req.params.id)?
+  donnees = base.corps(req ["title" "slug" "document"])?
+  titre = base.de_sorte(donnees "title" "Text")?
+  adresse = base.facultatif(donnees "slug" "Text" titre)?
+  document = base.facultatif(donnees "document" "Record" documents.vide())?
+  cree = feuilles.creer(depots moi id {title: titre slug: adresse document: document})?
+  json(cree 201)
+end
+
+fn consulter_page(depots req)
+  moi = base.utilisateur(req)?
+  id = ids.page_id(req.params.id)?
+  trouvee = feuilles.consulter(depots moi id)?
+  json(trouvee)
+end
+
+fn modifier_page(depots req)
+  moi = base.utilisateur(req)?
+  id = ids.page_id(req.params.id)?
+  donnees = base.corps(req ["title" "slug" "document"])?
+  base.facultatif(donnees "title" "Text" "")?
+  base.facultatif(donnees "slug" "Text" "")?
+  base.facultatif(donnees "document" "Record" {})?
+  modifiee = feuilles.modifier(depots moi id donnees)?
+  json(modifiee)
+end
+
+fn statut_page(depots req statut)
+  moi = base.utilisateur(req)?
+  id = ids.page_id(req.params.id)?
+  modifiee = feuilles.changer_statut(depots moi id statut)?
+  json(modifiee)
+end
+
+fn supprimer_page(depots req)
+  moi = base.utilisateur(req)?
+  id = ids.page_id(req.params.id)?
+  feuilles.supprimer(depots moi id)?
+  no_content()
+end
+
+fn api(depots) = base.api(depots)
+  |> avec_classement(depots "categories" depots.categories)
+  |> avec_classement(depots "tags" depots.tags)
+  |> on_get("/blogs/:id/pages" fn(req) = lister_pages(depots req))
+  |> on_post("/blogs/:id/pages" fn(req) = creer_page(depots req))
+  |> on_get("/pages/:id" fn(req) = consulter_page(depots req))
+  |> on_patch("/pages/:id" fn(req) = modifier_page(depots req))
+  |> on_delete("/pages/:id" fn(req) = supprimer_page(depots req))
+  |> on_post("/pages/:id/publish" fn(req) = statut_page(depots req "published"))
+  |> on_post("/pages/:id/unpublish" fn(req) = statut_page(depots req "draft"))

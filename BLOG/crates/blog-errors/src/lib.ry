@@ -3,6 +3,9 @@
 fn phrase(code) = match code
   "ARTICLE_NOT_FOUND" -> Some("Article introuvable.")
   "BLOG_NOT_FOUND" -> Some("Blog introuvable.")
+  "PAGE_NOT_FOUND" -> Some("Page introuvable.")
+  "CATEGORY_NOT_FOUND" -> Some("Catégorie introuvable.")
+  "TAG_NOT_FOUND" -> Some("Tag introuvable.")
   "VERSION_NOT_FOUND" -> Some("Version introuvable.")
   "USER_NOT_FOUND" -> Some("Utilisateur introuvable.")
   "UNAUTHENTICATED" -> Some("Connectez-vous d'abord.")

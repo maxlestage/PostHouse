@@ -59,6 +59,11 @@ fn lister_publics(blog_id maintenant) = publics(blog_id maintenant)
   |> limit(50)
   |> db.all
 
+fn publics_parmi(blog_id ids maintenant)
+  if is_empty(ids) then return []
+  publics(blog_id maintenant) |> where(:id :in ids) |> order_by(:created_at :desc) |> limit(50) |> db.all
+end
+
 fn trouver_public(blog_id slug maintenant) = publics(blog_id maintenant) |> where(:slug slug) |> db.first
 
 fn versions(id) = article_versions |> where(:article_id id) |> order_by(:version :desc) |> db.all
@@ -94,16 +99,19 @@ fn changer_etat(id etat publish_at) = db.update(articles id {status: etat publis
 ## La suppression est logique ; l'adresse redevient libre.
 fn supprimer(id maintenant) = db.update(articles id {deleted_at: maintenant slug: id})
 
+# Le port : ses noms diffèrent de ceux des services, car RYTHME lit
+# `depot.f(x)` comme `f(depot x)` quand le fichier appelant définit `f`.
 depot = {
-  trouver: trouver
-  contenu: contenu
-  lister: lister
-  lister_publics: lister_publics
-  trouver_public: trouver_public
-  versions: versions
-  version: version
-  creer: creer
-  modifier: modifier
-  changer_etat: changer_etat
-  supprimer: supprimer
+  article_par_id: trouver
+  contenu_de: contenu
+  page_articles: lister
+  articles_publics: lister_publics
+  articles_publics_parmi: publics_parmi
+  article_public: trouver_public
+  versions_de: versions
+  version_numero: version
+  ajouter_article: creer
+  ecrire_revision: modifier
+  ecrire_etat: changer_etat
+  effacer_article: supprimer
 }

@@ -1,0 +1,39 @@
+# Les tables de classement (catégories, tags) partagent ces requêtes.
+# `r` décrit une sorte : ses deux modèles, la colonne qui les relie, et
+# comment écrire (`lien`) et lire (`cible`) cette colonne.
+
+fn du_blog(r blog_id) = r.classes |> where(:blog_id blog_id) |> order_by(:name) |> db.all
+
+fn par_adresse(r blog_id slug) = r.classes |> where(:blog_id blog_id) |> where(:slug slug) |> db.first
+
+fn d_un_article(r article_id)
+  liens = r.liens |> where(:article_id article_id) |> db.all
+  liens.map(r.cible)
+end
+
+fn articles_de(r classe)
+  liens = r.liens |> where(r.colonne classe) |> db.all
+  liens.map(fn(l) = l.article_id)
+end
+
+## Remplace le classement d'un article, en entier ou pas du tout.
+fn remplacer(r article_id ids) = db.transaction(fn()
+  db.delete_where(r.liens |> where(:article_id article_id))
+  if is_empty(ids) then return Ok(ids)
+  ecrire = r.lien
+  db.insert_all(r.liens ids.map(fn(id) = ecrire(article_id id)))?
+  Ok(ids)
+end)
+
+fn port(r) = {
+  code: r.code
+  classes_du_blog: fn(blog_id) = du_blog(r blog_id)
+  classe_par_id: fn(id) = db.find(r.classes id)
+  classe_par_adresse: fn(blog_id slug) = par_adresse(r blog_id slug)
+  classes_d_article: fn(article_id) = d_un_article(r article_id)
+  articles_classes: fn(classe) = articles_de(r classe)
+  ajouter_classe: fn(donnees) = db.insert(r.classes donnees)
+  renommer_classe: fn(id nom) = db.update(r.classes id {name: nom})
+  effacer_classe: fn(id) = db.delete(r.classes id)
+  reclasser: fn(article_id ids) = remplacer(r article_id ids)
+}
