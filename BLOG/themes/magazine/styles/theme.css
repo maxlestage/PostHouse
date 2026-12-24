@@ -1,0 +1,9 @@
+/* Magazine : grands titres, listes en colonnes. */
+:root { --font: Georgia, "Times New Roman", serif; --radius: 0; }
+main { max-width: 68rem; margin-inline: auto; }
+h1 { font-size: clamp(2rem, 6vw, 4rem); line-height: 1.1; }
+main > ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr)); gap: 1.5rem; padding: 0; list-style: none; }
+main > ul > li { border-top: 3px solid var(--accent); padding-top: .75rem; font-size: 1.25rem; }
+article { max-width: 44rem; line-height: 1.75; }
+img { max-width: 100%; height: auto; }
+pre { overflow-x: auto; }

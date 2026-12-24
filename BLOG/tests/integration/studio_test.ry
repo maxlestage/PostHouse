@@ -1,0 +1,47 @@
+# Le studio : créer un blog et un article, ouvrir l'éditeur, voir l'aperçu.
+
+fn article_de_ada()
+  client.login("ada@example.com")
+  blog = client.post("/studio/blogs" {form: {name: "Mon Journal"}})
+  assert_eq(blog.status 303)
+  billet = client.post("{blog.headers.location}/articles" {form: {title: "Premier"}})
+  assert_eq(billet.status 303)
+  {blog: blog.headers.location editeur: billet.headers.location}
+end
+
+test "le studio demande une connexion"
+  assert_eq(client.get("/studio").status 401)
+  assert_eq(client.post("/studio/blogs" {form: {name: "X"}}).status 401)
+end
+
+test "du studio à l'éditeur"
+  cree = article_de_ada()
+  assert(client.get("/studio").body.contains("Mon Journal") "le blog est listé")
+  assert(client.get(cree.blog).body.contains("Premier") "l'article est listé")
+  ecran = client.get(cree.editeur)
+  assert_eq(ecran.status 200)
+  assert(ecran.body.contains("facile-island") "l'îlot est dans la page")
+  assert(ecran.body.contains("Titre de l'article") or ecran.body.contains("Titre de l&#39;article") "sa première vue aussi")
+  assert_eq(client.get("/static/editeur.js").status 200)
+end
+
+test "l'aperçu montre le brouillon, HTML échappé"
+  cree = article_de_ada()
+  id = replace(cree.editeur "/studio/articles/" "")
+  lu = client.get("/api/v1/articles/{id}").json
+  document = {schema_version: 1 type: "document" blocks: [{id: "a" type: "paragraph" content: "du <b>texte</b>"}]}
+  assert_eq(client.patch("/api/v1/articles/{id}" {json: {revision: lu.revision document: document}}).status 200)
+  vue = client.get("{cree.editeur}/preview")
+  assert_eq(vue.status 200)
+  assert(vue.body.contains("&lt;b&gt;") "le HTML est du texte")
+  assert(not vue.body.contains("<b>texte") "jamais une balise")
+end
+
+test "un autre compte n'ouvre ni le blog ni l'éditeur"
+  cree = article_de_ada()
+  client.login("mallory@example.com")
+  assert_eq(client.get(cree.blog).status 404)
+  assert_eq(client.get(cree.editeur).status 404)
+  assert_eq(client.get("{cree.editeur}/preview").status 404)
+  assert_eq(client.post("{cree.blog}/articles" {form: {title: "Intrus"}}).status 404)
+end

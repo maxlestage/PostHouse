@@ -1,0 +1,110 @@
+# Les cas d'utilisation des commentaires. Un commentaire n'est public
+# qu'une fois approuvé par un membre qui peut modérer.
+
+use "../../../blog-permissions/domain/rules/roles.ry" as roles
+
+fn article_introuvable() = {status: 404 error: "ARTICLE_NOT_FOUND"}
+
+fn commentaire_introuvable() = {status: 404 error: "COMMENT_NOT_FOUND"}
+
+## L'article, s'il est lisible sur le site public à cette heure.
+fn article_ouvert(depots article_id heure)
+  billet = ok_or(depots.articles.article_par_id(article_id.valeur) article_introuvable())?
+  carnet = ok_or(depots.blogs.blog_par_id(billet.blog_id) article_introuvable())?
+  if carnet.status != "active" then return Err(article_introuvable())
+  ok_or(depots.articles.article_public_du_blog(billet.blog_id billet.id heure) article_introuvable())
+end
+
+fn moderateur?(depots compte billet) = match depots.blogs.role_de(billet.blog_id compte)
+  Some(role) -> roles.autorise?(role "comment.moderate")
+  None -> false
+end
+
+## Tout le monde lit les commentaires approuvés ; un modérateur lit aussi
+## ceux qui attendent. `compte` est `Some(id)` ou `None`.
+fn parcourir(depots compte article_id curseur taille heure)
+  billet = article_ouvert(depots article_id heure)?
+  modere = match compte
+    Some(id) -> moderateur?(depots id billet)
+    None -> false
+  end
+  etats = if modere then ["approved" "pending"] else ["approved"]
+  Ok(depots.commentaires.page_commentaires(billet.id etats curseur taille))
+end
+
+## Une réponse reste sur l'article du commentaire auquel elle répond.
+fn parent_valide(depots billet parent_id) = match parent_id
+  None -> Ok(None)
+  Some(id) -> match depots.commentaires.commentaire_par_id(id)
+    Some(parent) -> if parent.article_id == billet.id and parent.status == "approved" then Ok(Some(id)) else Err(commentaire_introuvable())
+    None -> Err(commentaire_introuvable())
+  end
+end
+
+fn commenter(depots compte article_id texte parent_id heure)
+  billet = article_ouvert(depots article_id heure)?
+  parent = parent_valide(depots billet parent_id)?
+  statut = if moderateur?(depots compte billet) then "approved" else "pending"
+  cree = depots.commentaires.ajouter_commentaire({
+    article_id: billet.id
+    author_id: compte
+    parent_id: parent
+    content: texte
+    status: statut
+  })?
+  # On ne prévient pas quelqu'un de son propre commentaire.
+  if billet.author_id != compte then depots.notifications.ajouter_notification(billet.author_id "comment.created" {article_id: billet.id comment_id: cree.id})
+  Ok(cree)
+end
+
+## Signaler un commentaire public à ceux qui modèrent son blog.
+fn signaler(depots compte id motif heure)
+  trouve = existant(depots id)?
+  if trouve.status != "approved" then return Err(commentaire_introuvable())
+  billet = map_err(article_ouvert(depots {valeur: trouve.article_id} heure) fn(_) = commentaire_introuvable())?
+  depots.signalements.ajouter_signalement(billet.blog_id compte trouve.id motif)
+end
+
+fn signales(depots compte blog_id)
+  role = ok_or(depots.blogs.role_de(blog_id.valeur compte) {status: 404 error: "BLOG_NOT_FOUND"})?
+  if not roles.autorise?(role "comment.moderate") then return Err({status: 403 error: "FORBIDDEN"})
+  Ok(depots.signalements.signalements_du_blog(blog_id.valeur))
+end
+
+## Ce qui attend une décision dans un blog.
+fn a_moderer(depots compte blog_id)
+  absent = {status: 404 error: "BLOG_NOT_FOUND"}
+  role = ok_or(depots.blogs.role_de(blog_id.valeur compte) absent)?
+  if not roles.autorise?(role "comment.moderate") then return Err({status: 403 error: "FORBIDDEN"})
+  Ok(depots.commentaires.commentaires_en_attente(depots.articles.numeros_du_blog(blog_id.valeur)))
+end
+
+fn existant(depots id)
+  trouve = ok_or(depots.commentaires.commentaire_par_id(id) commentaire_introuvable())?
+  if trouve.status == "deleted" then Err(commentaire_introuvable()) else Ok(trouve)
+end
+
+## Seul l'auteur change son texte, qui repasse alors par la modération.
+fn corriger(depots compte id texte)
+  trouve = existant(depots id)?
+  if trouve.author_id != compte then return Err(commentaire_introuvable())
+  depots.commentaires.ecrire_commentaire(id {content: texte status: "pending"})
+end
+
+fn billet_de(depots commentaire) = ok_or(depots.articles.article_par_id(commentaire.article_id) commentaire_introuvable())
+
+## La suppression garde la place du commentaire, pour ses réponses.
+fn effacer(depots compte id)
+  trouve = existant(depots id)?
+  billet = billet_de(depots trouve)?
+  if trouve.author_id != compte and not moderateur?(depots compte billet) then return Err(commentaire_introuvable())
+  depots.commentaires.ecrire_commentaire(id {content: "[supprimé]" status: "deleted"})
+end
+
+fn moderer(depots compte id statut)
+  if not contains(["approved" "rejected"] statut) then return Err({status: 422 error: "INVALID_PARAMETER"})
+  trouve = existant(depots id)?
+  billet = billet_de(depots trouve)?
+  if not moderateur?(depots compte billet) then return Err(commentaire_introuvable())
+  depots.commentaires.ecrire_commentaire(id {status: statut})
+end

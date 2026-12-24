@@ -1,0 +1,83 @@
+# Les cas d'utilisation des médias. Un média est privé à son blog tant
+# qu'aucun contenu public ne le montre.
+
+use "../../../blog-permissions/domain/rules/roles.ry" as roles
+use "../../../blog-content/application/services/articles.ry" as articles
+use "../../domain/rules/fichiers.ry" as fichiers
+
+fn absent() = {status: 404 error: "MEDIA_NOT_FOUND"}
+
+fn role_membre(depots compte ligne) = match compte
+  Some(id) -> depots.blogs.role_de(ligne.blog_id id)
+  None -> None
+end
+
+## Le média, si le compte est membre de son blog et a ce droit.
+fn acces_media(depots compte id permission)
+  ligne = ok_or(depots.medias.media_par_id(id) absent())?
+  match depots.blogs.role_de(ligne.blog_id compte)
+    None -> Err(absent())
+    Some(role) -> if roles.autorise?(role permission) then Ok(ligne) else Err({status: 403 error: "FORBIDDEN"})
+  end
+end
+
+fn parcourir(depots compte blog_id)
+  articles.role_sur(depots compte blog_id.valeur "blog.read")?
+  Ok(depots.medias.medias_du_blog(blog_id.valeur))
+end
+
+## `formulaire` : `{fields files}`, avec un seul fichier.
+fn deposer(depots compte blog_id formulaire)
+  articles.role_sur(depots compte blog_id.valeur "article.create")?
+  if len(formulaire.files) != 1 then return Err({status: 422 error: "INVALID_PARAMETER"})
+  fichier = formulaire.files[0]
+  sorte = ok_or(fichiers.sorte(fichier.bytes()) {status: 415 error: "UNSUPPORTED_MEDIA"})?
+  cle = "{blog_id.valeur}/{uuid()}.{sorte.extension}"
+  map_err(depots.stockage.ranger_fichier(fichier cle) fn(_) = {status: 500 error: "INTERNAL_ERROR"})?
+  ajoute = depots.medias.ajouter_media({
+    blog_id: blog_id.valeur
+    owner_id: compte
+    name: if fichier.filename == "" then "image" else take(fichier.filename 200)
+    alt: take(unwrap_or(get(formulaire.fields "alt") "") 300)
+    storage_key: cle
+    mime_type: sorte.mime
+    size: fichier.size
+  })
+  # Une ligne refusée ne laisse pas de fichier derrière elle.
+  if is_err(ajoute) then depots.stockage.jeter_fichier(cle)
+  ajoute
+end
+
+fn decrire(depots compte id champs)
+  ligne = acces_media(depots compte id "media.manage")?
+  depots.medias.ecrire_media(ligne.id champs)
+end
+
+fn supprimer(depots compte id)
+  ligne = acces_media(depots compte id "media.manage")?
+  if not is_empty(depots.medias.usages_du_media(id)) then return Err({status: 409 error: "MEDIA_IN_USE"})
+  depots.medias.effacer_media(ligne.id)
+  depots.stockage.jeter_fichier(ligne.storage_key)
+  Ok(())
+end
+
+fn montre_au_public?(depots ligne heure)
+  actif = match depots.blogs.blog_par_id(ligne.blog_id)
+    Some(carnet) -> carnet.status == "active"
+    None -> false
+  end
+  if not actif then return false
+  usages = depots.medias.usages_du_media(ligne.id)
+  billets = usages.filter(fn(u) = u.resource_type == "article").map(fn(u) = u.resource_id)
+  if not is_empty(depots.articles.articles_publics_parmi(ligne.blog_id billets heure)) then return true
+  feuilles = usages.filter(fn(u) = u.resource_type == "page").map(fn(u) = u.resource_id)
+  publiees = depots.pages.pages_du_blog(ligne.blog_id).filter(fn(f) = f.status == "published")
+  any(publiees fn(f) = contains(feuilles f.id))
+end
+
+## Le média pour qui le demande : un membre du blog, ou le public.
+fn ouvrir(depots compte id heure)
+  ligne = ok_or(depots.medias.media_par_id(id) absent())?
+  if role_membre(depots compte ligne) != None then return Ok(ligne)
+  if montre_au_public?(depots ligne heure) then Ok(ligne) else Err(absent())
+end

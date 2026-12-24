@@ -1,0 +1,27 @@
+# Les visites comptées, et qui peut les voir.
+
+fn preparer()
+  client.login("ada@example.com")
+  blog = client.post("/api/v1/blogs" {json: {name: "Journal" slug: "journal"}}).json
+  billet = client.post("/api/v1/blogs/{blog.id}/articles" {json: {title: "Premier"}}).json
+  client.post("/api/v1/articles/{billet.id}/publish")
+  blog
+end
+
+test "les visites publiques sont comptées"
+  blog = preparer()
+  client.logout()
+  client.get("/blog/journal")
+  client.get("/blog/journal/premier")
+  client.get("/blog/journal/premier")
+  client.login("ada@example.com")
+  vue = client.get("/studio/blogs/{blog.id}/statistics").body
+  assert(vue.contains("Visites du blog : 3") "le total")
+  assert(vue.contains("Premier : 2") "par article")
+end
+
+test "les statistiques d'un autre blog sont hors d'atteinte"
+  blog = preparer()
+  client.login("mallory@example.com")
+  assert_eq(client.get("/studio/blogs/{blog.id}/statistics").status 404)
+end

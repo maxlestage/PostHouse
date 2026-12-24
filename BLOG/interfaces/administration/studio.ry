@@ -1,0 +1,132 @@
+# Le studio : les blogs de l'utilisateur, leurs articles et l'éditeur. Les
+# droits sont vérifiés par les services, comme pour l'API.
+
+use "../../crates/blog-identifiers/src/lib.ry" as ids
+use "../../crates/blog-tenancy/application/services/blogs.ry" as blogs
+use "../../crates/blog-content/application/services/articles.ry" as contenu
+use "../../crates/blog-content/domain/rules/document.ry" as documents
+use "../../crates/blog-content/domain/rules/slug.ry" as slugs
+use "../../crates/blog-media/application/services/medias.ry" as mediatheque
+use "../../crates/blog-themes/domain/rules/themes.ry" as catalogue
+use "../../crates/blog-themes/application/services/themes.ry" as themes
+use "../../client/editeur.ry" as editeur
+
+fn cadre(reglages corps) = page({..reglages lang: "fr" theme: true noindex: true} [
+  header(nav({"aria-label": "Studio"} [
+    a({href: "/studio"} "Studio")
+    a({href: "/account"} "Mon compte")
+  ]))
+  main(corps)
+])
+
+fn moi(req) = match req.user()
+  Some(compte) -> Ok(compte.id)
+  None -> Err({status: 401 error: "UNAUTHENTICATED"})
+end
+
+fn champ(req nom) = trim(unwrap_or(get(req.form() nom) ""))
+
+fn liste_ou(elements vide) = if is_empty(elements) then p(vide) else ul(elements)
+
+fn accueil(depots req)
+  compte = moi(req)?
+  liens = blogs.lister(depots.blogs compte).map(fn(b) = li(a({href: "/studio/blogs/{b.id}"} b.name)))
+  cadre({title: "Studio"} [
+    h1("Mes blogs")
+    liste_ou(liens "Vous n'avez pas encore de blog.")
+    form({method: "post" action: "/studio/blogs"} [
+      label(["Nom du nouveau blog" h("input" {name: "name" required: true maxlength: 120})])
+      button("Créer le blog")
+    ])
+  ])
+end
+
+fn creer_blog(depots req)
+  compte = moi(req)?
+  nom = champ(req "name")
+  cree = blogs.creer(depots.blogs compte {name: nom slug: slugs.depuis(nom) description: ""})?
+  redirect("/studio/blogs/{cree.id}")
+end
+
+fn blog(depots req)
+  compte = moi(req)?
+  id = ids.blog_id(req.params.id)?
+  trouve = blogs.consulter(depots.blogs compte id)?
+  liste = contenu.lister(depots compte id None 100)?
+  images = mediatheque.parcourir(depots compte id)?
+  choisi = themes.actuel(depots id.valeur)
+  liens = liste.items.map(fn(b) = li([a({href: "/studio/articles/{b.id}"} b.title) " ({b.status})"]))
+  cadre({title: "{trouve.name} - Studio"} [
+    h1(trouve.name)
+    p([a({href: "/blog/{trouve.slug}"} "Voir le site") " " a({href: "/studio/blogs/{trouve.id}/comments"} "Commentaires à modérer") " " a({href: "/studio/blogs/{trouve.id}/statistics"} "Statistiques")])
+    liste_ou(liens "Aucun article.")
+    form({method: "post" action: "/studio/blogs/{trouve.id}/articles"} [
+      label(["Titre du nouvel article" h("input" {name: "title" required: true})])
+      button("Écrire")
+    ])
+    h2("Images")
+    liste_ou(images.map(fn(m) = li(a({href: "/media/{m.id}"} m.name))) "Aucune image.")
+    form({method: "post" action: "/studio/blogs/{trouve.id}/media" enctype: "multipart/form-data"} [
+      label(["Image" h("input" {type: "file" name: "file" accept: "image/png,image/jpeg,image/gif,image/webp" required: true})])
+      label(["Texte alternatif" h("input" {name: "alt" maxlength: 300})])
+      button("Envoyer l'image")
+    ])
+    h2("Apparence")
+    form({method: "post" action: "/studio/blogs/{trouve.id}/theme"} [
+      label(["Thème" choix("theme" catalogue.noms choisi.theme)])
+      label(["Couleur" choix("color" catalogue.couleurs() choisi.color)])
+      button("Appliquer")
+    ])
+  ])
+end
+
+fn creer_article(depots req)
+  compte = moi(req)?
+  id = ids.blog_id(req.params.id)?
+  titre = champ(req "title")
+  cree = contenu.creer(depots compte id {title: titre slug: titre document: documents.vide()})?
+  redirect("/studio/articles/{cree.id}")
+end
+
+fn choix(nom valeurs actuelle) = h("select" {name: nom} valeurs.map(fn(v) = h("option" {value: v selected: v == actuelle} v)))
+
+fn choisir_theme(depots req)
+  compte = moi(req)?
+  id = ids.blog_id(req.params.id)?
+  themes.appliquer(depots compte id champ(req "theme") champ(req "color"))?
+  redirect("/studio/blogs/{id.valeur}")
+end
+
+fn envoyer_image(depots req)
+  compte = moi(req)?
+  id = ids.blog_id(req.params.id)?
+  formulaire = req.multipart({max_file: 5000000 max_files: 1})?
+  mediatheque.deposer(depots compte id formulaire)?
+  redirect("/studio/blogs/{id.valeur}")
+end
+
+fn editer(depots req)
+  compte = moi(req)?
+  id = ids.article_id(req.params.id)?
+  billet = contenu.consulter(depots compte id)?
+  images = depots.medias.medias_du_blog(billet.blog_id)
+  cadre({title: "{billet.title} - Éditeur" js: ["/static/editeur.js"]} [
+    h1("Éditeur")
+    island(editeur.component {
+      id: billet.id
+      revision: billet.revision
+      statut: billet.status
+      titre: billet.title
+      blocs: billet.document.blocks
+      medias: images.map(fn(m) = {id: m.id nom: m.name})
+    })
+  ])
+end
+
+## L'aperçu du brouillon enregistré, avec le même rendu que le site public.
+fn apercu(depots req)
+  compte = moi(req)?
+  id = ids.article_id(req.params.id)?
+  billet = contenu.consulter(depots compte id)?
+  cadre({title: "Aperçu : {billet.title}"} article([h1(billet.title) documents.vue(billet.document)]))
+end

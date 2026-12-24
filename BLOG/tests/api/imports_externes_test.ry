@@ -1,0 +1,47 @@
+# Les imports de Ghost et de WordPress, par l'API.
+
+fn wordpress() = join([
+  "<rss><channel><title>Ancien site</title>"
+  "<item><title>Été en montagne</title><content:encoded><![CDATA[<h2>Départ</h2><p>Tôt &amp; léger<script>x</script></p>]]></content:encoded>"
+  "<wp:post_name>ete</wp:post_name><wp:status>publish</wp:status><wp:post_type>post</wp:post_type>"
+  "<wp:post_date_gmt>2023-06-01 08:00:00</wp:post_date_gmt>"
+  "<category domain=\"category\" nicename=\"voyage\"><![CDATA[Voyage]]></category></item>"
+  "<item><title>Brouillon</title><content:encoded></content:encoded><wp:post_name></wp:post_name>"
+  "<wp:status>draft</wp:status><wp:post_type>post</wp:post_type><wp:post_date_gmt>0000-00-00 00:00:00</wp:post_date_gmt></item>"
+  "</channel></rss>"
+] "")
+
+test "un export de Ghost devient un blog"
+  client.login("ada@example.com")
+  source = {db: [{data: {
+    posts: [
+      {id: "1" title: "Bonjour" slug: "bonjour" html: "<p>Premier texte</p>" status: "published" type: "post" published_at: "2023-01-01T10:00:00.000Z"}
+      {id: "2" title: "À propos" slug: "a-propos" html: "<p>Qui suis-je</p>" status: "published" type: "page" published_at: "2023-01-01T10:00:00.000Z"}
+      {id: "3" title: "Caché" slug: "cache" html: "" status: "draft" type: "post"}
+    ]
+    tags: [{id: "t" name: "Vie" slug: "vie"}]
+    posts_tags: [{post_id: "1" tag_id: "t"}]
+  }}]}
+  assert_eq(client.post("/api/v1/blogs/import/ghost" {json: {slug: "ghost" name: "Mon Ghost" export: source}}).status 201)
+  assert(client.get("/blog/ghost/bonjour").body.contains("Premier texte") "l'article")
+  assert(client.get("/blog/ghost/tag/vie").body.contains("Bonjour") "son tag")
+  assert(client.get("/blog/ghost/page/a-propos").body.contains("Qui suis-je") "la page")
+  assert_eq(client.get("/blog/ghost/cache").status 404)
+end
+
+test "un export de WordPress devient un blog"
+  client.login("ada@example.com")
+  assert_eq(client.post("/api/v1/blogs/import/wordpress" {json: {slug: "wp" name: "Mon WordPress" export: wordpress()}}).status 201)
+  vue = client.get("/blog/wp/ete").body
+  assert(vue.contains("Départ") "le titre de section")
+  assert(not vue.contains("<script>x") "aucun script importé")
+  assert(client.get("/blog/wp/category/voyage").body.contains("Été en montagne") "sa catégorie")
+  assert_eq(client.get("/blog/wp/brouillon").status 404)
+end
+
+test "un fichier qui n'est pas un export est refusé"
+  client.login("ada@example.com")
+  assert_eq(client.post("/api/v1/blogs/import/wordpress" {json: {slug: "wp" name: "X" export: "bonjour"}}).status 422)
+  assert_eq(client.post("/api/v1/blogs/import/ghost" {json: {slug: "gh" name: "X" export: {db: []}}}).status 422)
+  assert_eq(len(client.get("/api/v1/blogs").json.items) 0)
+end

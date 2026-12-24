@@ -1,0 +1,34 @@
+# La recherche publique d'un blog.
+
+fn document(texte) = {schema_version: 1 type: "document" blocks: [{id: "a" type: "paragraph" content: texte}]}
+
+fn deux_articles()
+  client.login("ada@example.com")
+  blog = client.post("/api/v1/blogs" {json: {name: "Journal" slug: "journal"}}).json
+  public = client.post("/api/v1/blogs/{blog.id}/articles" {json: {title: "Jardin" document: document("Planter des tomates")}}).json
+  client.post("/api/v1/blogs/{blog.id}/articles" {json: {title: "Secret" document: document("Mes tomates cachées")}})
+  assert_eq(client.post("/api/v1/articles/{public.id}/publish").status 200)
+  client.logout()
+end
+
+test "la recherche trouve un article publié, même avec une faute"
+  deux_articles()
+  vue = client.get("/search/journal" {query: {q: "tomattes"}})
+  assert_eq(vue.status 200)
+  assert(vue.body.contains("/blog/journal/jardin") "l'article est trouvé")
+  assert(vue.body.contains("<mark>tomates</mark>") "le mot est mis en évidence")
+end
+
+test "un brouillon n'est jamais trouvé"
+  deux_articles()
+  vue = client.get("/search/journal" {query: {q: "tomates"}})
+  assert(not vue.body.contains("Secret") "le titre du brouillon est absent")
+  assert(not vue.body.contains("cachées") "son texte aussi")
+end
+
+test "la question est échappée, et un blog inconnu répond 404"
+  deux_articles()
+  vue = client.get("/search/journal" {query: {q: "a<i>b"}})
+  assert(not vue.body.contains("a<i>b") "jamais une balise")
+  assert_eq(client.get("/search/absent").status 404)
+end

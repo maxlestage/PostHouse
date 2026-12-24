@@ -1,0 +1,32 @@
+# Les thèmes livrés avec BLOG et leurs couleurs. La palette est fermée :
+# chaque teinte est choisie pour rester lisible, en clair comme en sombre.
+
+noms = ["default" "magazine" "minimal" "documentation"]
+
+palette = [
+  {nom: "blue" clair: "#1d4ed8" sombre: "#93c5fd"}
+  {nom: "green" clair: "#166534" sombre: "#86efac"}
+  {nom: "red" clair: "#b91c1c" sombre: "#fca5a5"}
+  {nom: "violet" clair: "#6d28d9" sombre: "#c4b5fd"}
+]
+
+defaut = {theme: "default" color: "blue"}
+
+fn couleurs() = palette.map(fn(c) = c.nom)
+
+fn valide?(theme couleur) = contains(noms theme) and contains(couleurs() couleur)
+
+fn feuille(theme) = "/themes/{theme}/styles/theme.css"
+
+fn variables(couleur) = match find(palette fn(c) = c.nom == couleur)
+  Some(c) -> ":root \{ --accent: {c.clair}; --accent-fg: #ffffff } @media (prefers-color-scheme: dark) \{ :root \{ --accent: {c.sombre}; --accent-fg: #111111 } }"
+  None -> ""
+end
+
+test "seuls les thèmes et les couleurs connus sont acceptés"
+  assert(valide?("magazine" "green") "un choix connu")
+  assert(not valide?("../secret" "green") "un chemin")
+  assert(not valide?("magazine" "red; }") "du CSS")
+  assert_eq(variables("inconnue") "")
+  assert(variables("green").contains("#166534") "la teinte claire")
+end

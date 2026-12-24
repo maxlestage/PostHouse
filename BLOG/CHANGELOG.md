@@ -1,0 +1,24 @@
+# Journal des versions
+
+## 0.1.0-dev (non publiée)
+
+Développement en cours : aucune version n'a encore été publiée.
+
+### Ajouté
+
+- Blogs multiples, membres et rôles, isolation par blog.
+- Articles : brouillons, publication, programmation, versions, restauration, conflits entre onglets.
+- Pages personnalisées, catégories et tags.
+- Studio et éditeur par blocs, avec sauvegarde automatique, historique et images.
+- Images : dépôt, droits, usages.
+- Quatre thèmes et une palette de couleurs, choisis pour chaque blog.
+- Export d'un blog en JSON, et import dans un nouveau blog.
+- Import des textes de Ghost et de WordPress.
+- Journal d'audit et routes d'administration.
+- Notifications en direct par WebSocket.
+- Notifications internes et signalement des commentaires.
+- Commentaires modérés, réactions, favoris et abonnements.
+- Statistiques de visites sans donnée personnelle.
+- Recherche locale, plans de site, flux Atom, fil d'Ariane et redirections.
+- API REST sous `/api/v1`.
+- Installation avec systemd, sauvegarde chiffrée, restauration et retour arrière.

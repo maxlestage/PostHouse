@@ -1,8 +1,8 @@
 # Les rôles d'un blog, et les règles qui dépendent de la ressource.
 
 fn du_role(role) = match role
-  "owner" | "admin" -> ["blog.read" "blog.update" "article.create" "article.update" "article.publish" "article.delete" "media.manage" "users.manage"]
-  "editor" -> ["blog.read" "article.create" "article.update" "article.publish" "article.delete" "media.manage"]
+  "owner" | "admin" -> ["blog.read" "blog.update" "article.create" "article.update" "article.publish" "article.delete" "comment.moderate" "media.manage" "users.manage"]
+  "editor" -> ["blog.read" "article.create" "article.update" "article.publish" "article.delete" "comment.moderate" "media.manage"]
   "author" -> ["blog.read" "article.create" "article.update" "article.delete"]
   "reader" -> ["blog.read"]
   _ -> []

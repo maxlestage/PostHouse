@@ -1,0 +1,30 @@
+# Les routes du thème d'un blog.
+
+use "routes.ry" as base
+use "../../blog-identifiers/src/lib.ry" as ids
+use "../../blog-tenancy/application/services/blogs.ry" as blogs
+use "../../blog-themes/domain/rules/themes.ry" as catalogue
+use "../../blog-themes/application/services/themes.ry" as habits
+
+fn consulter(depots req)
+  moi = base.utilisateur(req)?
+  id = ids.blog_id(req.params.id)?
+  blogs.exiger(depots.blogs moi id "blog.read")?
+  choisi = habits.actuel(depots id.valeur)
+  json({theme: choisi.theme color: choisi.color themes: catalogue.noms colors: catalogue.couleurs()})
+end
+
+fn changer(depots req)
+  moi = base.utilisateur(req)?
+  id = ids.blog_id(req.params.id)?
+  donnees = base.corps(req ["theme" "color"])?
+  actuel = habits.actuel(depots id.valeur)
+  theme = base.facultatif(donnees "theme" "Text" actuel.theme)?
+  couleur = base.facultatif(donnees "color" "Text" actuel.color)?
+  pose = habits.appliquer(depots moi id theme couleur)?
+  json(pose)
+end
+
+fn ajouter(application depots) = application
+  |> on_get("/blogs/:id/theme" fn(req) = consulter(depots req))
+  |> on_patch("/blogs/:id/theme" fn(req) = changer(depots req))

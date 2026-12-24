@@ -1,0 +1,62 @@
+# Modifier et supprimer un blog, changer et retirer ses membres.
+
+fn blog_avec_bob()
+  bob = client.login("bob@example.com")
+  client.login("ada@example.com")
+  journal = client.post("/api/v1/blogs" {json: {name: "Journal" slug: "journal"}}).json
+  invitation = client.post("/api/v1/blogs/{journal.id}/members" {json: {email: "bob@example.com" role: "admin"}})
+  assert_eq(invitation.status 201)
+  {route: "/api/v1/blogs/{journal.id}" bob: bob}
+end
+
+test "un blog se modifie, avec des valeurs vérifiées"
+  blog = blog_avec_bob()
+  modifie = client.patch(blog.route {json: {name: "Carnet" description: "Mes notes"}})
+  assert_eq(modifie.status 200)
+  assert_eq(modifie.json.name "Carnet")
+  assert_eq(modifie.json.slug "journal")
+  assert_eq(client.patch(blog.route {json: {slug: "Pas Bon"}}).status 422)
+  assert_eq(client.patch(blog.route {json: {status: "inconnu"}}).status 422)
+  assert_eq(client.patch(blog.route {json: {owner_id: 9}}).json.error.code "UNKNOWN_FIELD")
+end
+
+test "un blog archivé quitte le site public"
+  blog = blog_avec_bob()
+  assert_eq(client.get("/blog/journal").status 200)
+  assert_eq(client.patch(blog.route {json: {status: "archived"}}).status 200)
+  assert_eq(client.get("/blog/journal").status 404)
+end
+
+test "seul le propriétaire supprime le blog"
+  blog = blog_avec_bob()
+  client.post("{blog.route}/articles" {json: {title: "Un"}})
+  client.login("bob@example.com")
+  assert_eq(client.delete(blog.route).status 403)
+  client.login("mallory@example.com")
+  assert_eq(client.delete(blog.route).status 404)
+  assert_eq(client.patch(blog.route {json: {name: "Volé"}}).status 404)
+  client.login("ada@example.com")
+  assert_eq(client.delete(blog.route).status 204)
+  assert_eq(client.get(blog.route).status 404)
+end
+
+test "un membre change de rôle, puis est retiré"
+  blog = blog_avec_bob()
+  membre = "{blog.route}/members/{blog.bob.id}"
+  change = client.patch(membre {json: {role: "reader"}})
+  assert_eq(change.status 200)
+  assert_eq(change.json.role_id "reader")
+  assert_eq(client.patch(membre {json: {role: "owner"}}).status 403)
+  assert_eq(client.delete(membre).status 204)
+  assert_eq(client.delete(membre).status 404)
+  client.login("bob@example.com")
+  assert_eq(client.get(blog.route).status 404)
+end
+
+test "un administrateur ne touche pas au propriétaire"
+  blog = blog_avec_bob()
+  ada = client.login("ada@example.com")
+  client.login("bob@example.com")
+  assert_eq(client.patch("{blog.route}/members/{ada.id}" {json: {role: "reader"}}).status 403)
+  assert_eq(client.delete("{blog.route}/members/{ada.id}").status 403)
+end

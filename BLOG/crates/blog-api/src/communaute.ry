@@ -1,0 +1,163 @@
+# Les routes de la communauté : commentaires, réactions, favoris, abonnements.
+
+use "routes.ry" as base
+use "../../blog-identifiers/src/lib.ry" as ids
+use "../../blog-content/application/services/articles.ry" as articles
+use "../../blog-comments/application/services/commentaires.ry" as commentaires
+
+fn lecteur(req) = match req.user()
+  Some(compte) -> Some(compte.id)
+  None -> None
+end
+
+fn numero_commentaire(req)
+  id = lower(req.params.id)
+  if ids.uuid?(id) then Ok(id) else Err({status: 404 error: "COMMENT_NOT_FOUND"})
+end
+
+fn lire_commentaires(depots req)
+  id = ids.article_id(req.params.id)?
+  apres = base.curseur(req)?
+  taille = base.taille_de_page(req)?
+  liste = commentaires.parcourir(depots lecteur(req) id apres taille articles.maintenant())?
+  json(liste)
+end
+
+fn parent_demande(donnees) = match get(donnees "parent_id")
+  None -> Ok(None)
+  Some(id) -> if type_of(id) == "Text" and ids.uuid?(lower(id)) then Ok(Some(lower(id))) else base.invalide()
+end
+
+fn ecrire(depots req)
+  moi = base.utilisateur(req)?
+  id = ids.article_id(req.params.id)?
+  donnees = base.corps(req ["content" "parent_id"])?
+  texte = base.de_sorte(donnees "content" "Text")?
+  parent = parent_demande(donnees)?
+  cree = commentaires.commenter(depots moi id trim(texte) parent articles.maintenant())?
+  json(cree 201)
+end
+
+fn changer(depots req)
+  moi = base.utilisateur(req)?
+  id = numero_commentaire(req)?
+  donnees = base.corps(req ["content"])?
+  texte = base.de_sorte(donnees "content" "Text")?
+  modifie = commentaires.corriger(depots moi id trim(texte))?
+  json(modifie)
+end
+
+fn oter(depots req)
+  moi = base.utilisateur(req)?
+  id = numero_commentaire(req)?
+  commentaires.effacer(depots moi id)?
+  no_content()
+end
+
+fn juger(depots req)
+  moi = base.utilisateur(req)?
+  id = numero_commentaire(req)?
+  donnees = base.corps(req ["status"])?
+  statut = base.de_sorte(donnees "status" "Text")?
+  modifie = commentaires.moderer(depots moi id statut)?
+  json(modifie)
+end
+
+fn poser_une_reaction(depots req)
+  moi = base.utilisateur(req)?
+  id = ids.article_id(req.params.id)?
+  donnees = base.corps(req ["type"])?
+  sorte = base.de_sorte(donnees "type" "Text")?
+  billet = commentaires.article_ouvert(depots id articles.maintenant())?
+  posee = depots.liens.poser_reaction(billet.id moi sorte)?
+  json(posee)
+end
+
+fn oter_une_reaction(depots req)
+  moi = base.utilisateur(req)?
+  id = ids.article_id(req.params.id)?
+  depots.liens.oter_reaction(id.valeur moi)
+  no_content()
+end
+
+fn mettre_en_favori(depots req)
+  moi = base.utilisateur(req)?
+  id = ids.article_id(req.params.id)?
+  billet = commentaires.article_ouvert(depots id articles.maintenant())?
+  depots.liens.poser_favori(moi billet.id)?
+  no_content()
+end
+
+fn retirer_des_favoris(depots req)
+  moi = base.utilisateur(req)?
+  id = ids.article_id(req.params.id)?
+  depots.liens.oter_favori(moi id.valeur)
+  no_content()
+end
+
+fn auteur_vise(req) = map_err(parse_int(req.params.id) fn(_) = {status: 404 error: "USER_NOT_FOUND"})
+
+fn s_abonner(depots req)
+  moi = base.utilisateur(req)?
+  auteur = auteur_vise(req)?
+  if auteur == moi then return base.invalide()
+  if not depots.liens.compte_existe(auteur) then return Err({status: 404 error: "USER_NOT_FOUND"})
+  depots.liens.poser_abonnement(moi auteur)?
+  no_content()
+end
+
+fn se_desabonner(depots req)
+  moi = base.utilisateur(req)?
+  auteur = auteur_vise(req)?
+  depots.liens.oter_abonnement(moi auteur)
+  no_content()
+end
+
+fn signaler_commentaire(depots req)
+  moi = base.utilisateur(req)?
+  id = numero_commentaire(req)?
+  donnees = base.corps(req ["reason"])?
+  motif = trim(base.de_sorte(donnees "reason" "Text")?)
+  signale = commentaires.signaler(depots moi id motif articles.maintenant())?
+  json(signale 201)
+end
+
+fn lister_signalements(depots req)
+  moi = base.utilisateur(req)?
+  id = ids.blog_id(req.params.id)?
+  liste = commentaires.signales(depots moi id)?
+  json({items: liste})
+end
+
+fn lister_notifications(depots req)
+  moi = base.utilisateur(req)?
+  json({items: depots.notifications.notifications_de(moi)})
+end
+
+## La notification d'un autre compte n'existe pas.
+fn lire_notification(depots req)
+  moi = base.utilisateur(req)?
+  absente = {status: 404 error: "NOTIFICATION_NOT_FOUND"}
+  id = lower(req.params.id)
+  if not ids.uuid?(id) then return Err(absente)
+  trouvee = ok_or(depots.notifications.notification_du_compte(moi id) absente)?
+  lue = depots.notifications.marquer_lue(trouvee.id articles.maintenant())?
+  json(lue)
+end
+
+fn ajouter(application depots) = application
+  |> on_post("/comments/:id/report" fn(req) = signaler_commentaire(depots req))
+  |> on_get("/blogs/:id/reports" fn(req) = lister_signalements(depots req))
+  |> on_get("/notifications" fn(req) = lister_notifications(depots req))
+  |> on_post("/notifications/:id/read" fn(req) = lire_notification(depots req))
+  |> on_get("/articles/:id/comments" fn(req) = lire_commentaires(depots req))
+  |> on_post("/articles/:id/comments" fn(req) = ecrire(depots req))
+  |> on_patch("/comments/:id" fn(req) = changer(depots req))
+  |> on_delete("/comments/:id" fn(req) = oter(depots req))
+  |> on_post("/comments/:id/moderate" fn(req) = juger(depots req))
+  |> on_post("/articles/:id/reactions" fn(req) = poser_une_reaction(depots req))
+  |> on_delete("/articles/:id/reactions" fn(req) = oter_une_reaction(depots req))
+  |> on_post("/articles/:id/bookmark" fn(req) = mettre_en_favori(depots req))
+  |> on_delete("/articles/:id/bookmark" fn(req) = retirer_des_favoris(depots req))
+  |> on_post("/users/:id/follow" fn(req) = s_abonner(depots req))
+  |> on_delete("/users/:id/follow" fn(req) = se_desabonner(depots req))

@@ -1,5 +1,7 @@
 # Le document d'un article : des blocs structurés, indépendants du HTML.
 
+use "../../../blog-identifiers/src/lib.ry" as ids
+
 taille_max = 200000
 
 fn refus() = Err({status: 422 error: "INVALID_DOCUMENT"})
@@ -14,6 +16,12 @@ fn niveau?(valeur) = match valeur
   None -> false
 end
 
+## Une image pas encore choisie a un `media_id` vide.
+fn media?(valeur) = match valeur
+  Some(m) -> type_of(m) == "Text" and (m == "" or ids.uuid?(m))
+  None -> false
+end
+
 fn bloc_valide?(bloc)
   if type_of(bloc) != "Record" then return false
   if not texte?(get(bloc "id")) then return false
@@ -24,6 +32,7 @@ fn bloc_valide?(bloc)
     Some("markdown") -> true
     Some("quote") -> true
     Some("code") -> true
+    Some("image") -> media?(get(bloc "media_id")) and texte?(get(bloc "alt"))
     _ -> false
   end
 end
@@ -41,6 +50,17 @@ end
 
 fn vide() = {schema_version: 1 type: "document" blocks: []}
 
+## Les médias que montre un document valide.
+fn medias_de(document) = document.blocks.filter(fn(b) = b.type == "image" and b.media_id != "").map(fn(b) = b.media_id)
+
+fn vue_image(bloc)
+  if bloc.media_id == "" then return ()
+  h("figure" [
+    h("img" {src: "/media/{bloc.media_id}" alt: bloc.alt loading: "lazy"})
+    if bloc.content == "" then () else h("figcaption" bloc.content)
+  ])
+end
+
 ## La vue d'un bloc. FACILE échappe les textes, et `markdown` montre le HTML
 ## comme du texte : rien de ce qu'écrit un auteur n'est du HTML brut.
 fn vue_bloc(bloc) = match bloc.type
@@ -48,6 +68,7 @@ fn vue_bloc(bloc) = match bloc.type
   "markdown" -> markdown(bloc.content)
   "quote" -> blockquote(p(bloc.content))
   "code" -> pre(code(bloc.content))
+  "image" -> vue_image(bloc)
   _ -> p(bloc.content)
 end
 

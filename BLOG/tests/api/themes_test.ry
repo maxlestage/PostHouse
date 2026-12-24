@@ -1,0 +1,39 @@
+# Le thème d'un blog : choix, droits et rendu.
+
+fn preparer()
+  client.login("ada@example.com")
+  client.post("/api/v1/blogs" {json: {name: "Journal" slug: "journal"}}).json
+end
+
+test "un blog change de thème, et ses pages avec lui"
+  blog = preparer()
+  route = "/api/v1/blogs/{blog.id}/theme"
+  assert_eq(client.get(route).json.theme "default")
+  assert_eq(client.patch(route {json: {theme: "magazine" color: "green"}}).status 200)
+  assert_eq(client.patch(route {json: {color: "red"}}).json.theme "magazine")
+  vue = client.get("/blog/journal").body
+  assert(vue.contains("/themes/magazine/styles/theme.css") "la feuille du thème")
+  assert(vue.contains("#b91c1c") "la couleur choisie")
+  assert_eq(client.get("/themes/magazine/styles/theme.css").status 200)
+end
+
+test "un thème inconnu est refusé"
+  blog = preparer()
+  route = "/api/v1/blogs/{blog.id}/theme"
+  assert_eq(client.patch(route {json: {theme: "../secret"}}).status 422)
+  assert_eq(client.patch(route {json: {color: "red; }"}}).status 422)
+end
+
+test "le thème d'un autre blog est hors d'atteinte"
+  blog = preparer()
+  route = "/api/v1/blogs/{blog.id}/theme"
+  client.login("mallory@example.com")
+  assert_eq(client.get(route).status 404)
+  assert_eq(client.patch(route {json: {theme: "minimal"}}).status 404)
+end
+
+test "le studio applique un thème"
+  blog = preparer()
+  assert_eq(client.post("/studio/blogs/{blog.id}/theme" {form: {theme: "minimal" color: "violet"}}).status 303)
+  assert(client.get("/blog/journal").body.contains("/themes/minimal/") "le thème est appliqué")
+end

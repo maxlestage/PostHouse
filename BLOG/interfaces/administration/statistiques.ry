@@ -1,0 +1,20 @@
+# La page des statistiques d'un blog.
+
+use "studio.ry" as studio
+use "../../crates/blog-identifiers/src/lib.ry" as ids
+use "../../crates/blog-content/application/services/articles.ry" as contenu
+use "../../crates/blog-analytics/application/services/statistiques.ry" as service
+
+fn tableau(depots req)
+  compte = studio.moi(req)?
+  id = ids.blog_id(req.params.id)?
+  chiffres = service.bilan(depots compte id contenu.maintenant())?
+  lignes = chiffres.articles.map(fn(l) = li("{l.titre} : {l.vues}"))
+  studio.cadre({title: "Statistiques"} [
+    h1("Statistiques")
+    p("Visites du blog : {chiffres.total}")
+    h2("Visites par article")
+    if is_empty(lignes) then p("Aucun article publié.") else ol(lignes)
+    p(a({href: "/studio/blogs/{id.valeur}"} "Retour au blog"))
+  ])
+end

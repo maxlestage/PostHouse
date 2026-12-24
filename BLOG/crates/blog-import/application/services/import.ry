@@ -1,0 +1,95 @@
+# L'import d'un export de BLOG, toujours dans un nouveau blog.
+
+use "../../../blog-identifiers/src/lib.ry" as ids
+use "../../../blog-tenancy/application/services/blogs.ry" as blogs
+use "../../../blog-content/application/services/articles.ry" as articles
+use "../../../blog-content/domain/rules/document.ry" as documents
+use "../../../blog-pages/application/services/pages.ry" as feuilles
+
+fn refus() = Err({status: 422 error: "INVALID_PARAMETER"})
+
+fn champ(donnees nom sorte)
+  if type_of(donnees) != "Record" then return refus()
+  match get(donnees nom)
+    Some(valeur) -> if type_of(valeur) == sorte then Ok(valeur) else refus()
+    None -> refus()
+  end
+end
+
+## Les images viennent d'une autre médiathèque : leur bloc reste, sans média.
+fn sans_medias(document)
+  valide = documents.valider(document)?
+  Ok({..valide blocks: valide.blocks.map(fn(b) = if b.type == "image" then {..b media_id: ""} else b)})
+end
+
+fn importer_classes(rayon blog_id liste)
+  for classe in liste do
+    nom = champ(classe "name" "Text")?
+    adresse = champ(classe "slug" "Text")?
+    if not matches(adresse "[a-z0-9]+(-[a-z0-9]+)*") then return refus()
+    rayon.ajouter_classe({blog_id: blog_id name: nom slug: adresse})?
+  end
+  Ok(())
+end
+
+fn classer_selon(rayon blog_id article_id adresses)
+  choisies = rayon.classes_du_blog(blog_id).filter(fn(c) = contains(adresses c.slug))
+  rayon.reclasser(article_id choisies.map(fn(c) = c.id))
+end
+
+fn importer_page(depots compte carnet_id feuille)
+  titre = champ(feuille "title" "Text")?
+  adresse = champ(feuille "slug" "Text")?
+  statut = champ(feuille "status" "Text")?
+  if not contains(["draft" "published"] statut) then return refus()
+  document = sans_medias(champ(feuille "document" "Record")?)?
+  creee = feuilles.creer(depots compte carnet_id {title: titre slug: adresse document: document})?
+  depots.pages.ecrire_page(creee.id {status: statut})
+end
+
+## Un article public garde sa date ; un brouillon reste un brouillon.
+fn remettre_etat(depots article_id donnees)
+  statut = champ(donnees "status" "Text")?
+  if statut == "draft" then return Ok(())
+  if not contains(["published" "scheduled"] statut) then return refus()
+  date = articles.date_utc(champ(donnees "publish_at" "Text")?)?
+  depots.articles.ecrire_etat(article_id statut date)?
+  Ok(())
+end
+
+fn importer_article(depots compte carnet_id donnees)
+  titre = champ(donnees "title" "Text")?
+  adresse = champ(donnees "slug" "Text")?
+  document = sans_medias(champ(donnees "document" "Record")?)?
+  rangees = champ(donnees "categories" "List")?
+  marques = champ(donnees "tags" "List")?
+  cree = articles.creer(depots compte carnet_id {title: titre slug: adresse document: document})?
+  classer_selon(depots.categories carnet_id.valeur cree.id rangees)?
+  classer_selon(depots.tags carnet_id.valeur cree.id marques)?
+  remettre_etat(depots cree.id donnees)
+end
+
+fn remplir(depots compte carnet_id donnees)
+  importer_classes(depots.categories carnet_id.valeur champ(donnees "categories" "List")?)?
+  importer_classes(depots.tags carnet_id.valeur champ(donnees "tags" "List")?)?
+  for feuille in champ(donnees "pages" "List")? do
+    importer_page(depots compte carnet_id feuille)?
+  end
+  for billet in champ(donnees "articles" "List")? do
+    importer_article(depots compte carnet_id billet)?
+  end
+  Ok(())
+end
+
+## Un import refusé en cours de route ne laisse pas de blog à moitié rempli.
+fn importer(depots compte adresse donnees)
+  if champ(donnees "export_version" "Int")? != 1 then return refus()
+  nom = champ(donnees "name" "Text")?
+  description = champ(donnees "description" "Text")?
+  carnet = blogs.creer(depots.blogs compte {name: nom slug: adresse description: description})?
+  carnet_id = ids.blog_id(carnet.id)?
+  resultat = remplir(depots compte carnet_id donnees)
+  if is_err(resultat) then depots.blogs.effacer_blog(carnet.id)
+  resultat?
+  Ok(carnet)
+end

@@ -1,0 +1,24 @@
+# Choisir le thème d'un blog, et habiller ses pages.
+
+use "../../../blog-tenancy/application/services/blogs.ry" as blogs
+use "../../domain/rules/themes.ry" as catalogue
+
+## Le choix du blog. Un choix que cette version ne connaît plus n'en est pas un.
+fn actuel(depots blog_id) = match depots.themes.theme_du_blog(blog_id)
+  Some(ligne) -> if catalogue.valide?(ligne.theme_id ligne.configuration.color)
+    then {theme: ligne.theme_id color: ligne.configuration.color}
+    else catalogue.defaut
+  None -> catalogue.defaut
+end
+
+fn habillage(depots blog_id)
+  choisi = actuel(depots blog_id)
+  {css: [catalogue.feuille(choisi.theme)] style: catalogue.variables(choisi.color)}
+end
+
+fn appliquer(depots compte blog_id theme couleur)
+  blogs.exiger(depots.blogs compte blog_id "blog.update")?
+  if not catalogue.valide?(theme couleur) then return Err({status: 422 error: "INVALID_PARAMETER"})
+  depots.themes.poser_theme(blog_id.valeur theme {color: couleur})?
+  Ok({theme: theme color: couleur})
+end

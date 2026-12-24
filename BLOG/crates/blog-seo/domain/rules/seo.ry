@@ -1,0 +1,53 @@
+# Les règles du référencement. Rien n'est inventé : une donnée absente du
+# contenu est absente de ce qui est écrit.
+
+## L'adresse publique du site, celle que FACILE écrit aussi dans ses e-mails.
+site = remove_suffix(unwrap_or(env("APP_URL") "http://localhost:3000") "/")
+
+fn echapper(texte) = replace(replace(replace(replace(texte "&" "&amp;") "<" "&lt;") ">" "&gt;") "\"" "&quot;")
+
+fn robots() = "User-agent: *\nDisallow: /studio\nDisallow: /api/\nDisallow: /search/\nSitemap: {site}/sitemap.xml\n"
+
+## Une cible est un chemin du site, ou l'adresse d'un article du même blog.
+fn cible(blog_slug but) = if starts_with(but "/") then but else "/blog/{blog_slug}/{but}"
+
+## Seulement vers ce site : `//ailleurs.example` est un autre site.
+fn cible_valide?(but) = matches(but "/([a-z0-9][A-Za-z0-9/_.-]*)?")
+
+fn etape(rang nom chemin) = {
+  "@type": "ListItem"
+  position: rang
+  name: nom
+  item: "{site}{chemin}"
+}
+
+fn donnees_article(blog billet) = {
+  "@context": "https://schema.org"
+  "@graph": [
+    {
+      "@type": "BlogPosting"
+      headline: billet.title
+      datePublished: billet.publish_at
+      mainEntityOfPage: "{site}/blog/{blog.slug}/{billet.slug}"
+    }
+    {
+      "@type": "BreadcrumbList"
+      itemListElement: [
+        etape(1 "Accueil" "/")
+        etape(2 blog.name "/blog/{blog.slug}")
+        etape(3 billet.title "/blog/{blog.slug}/{billet.slug}")
+      ]
+    }
+  ]
+}
+
+test "une redirection reste sur le site"
+  assert(cible_valide?("/blog/journal/un") "un chemin")
+  assert(cible_valide?("/") "l'accueil")
+  assert(not cible_valide?("//ailleurs.example") "un autre site")
+  assert(not cible_valide?("https://ailleurs.example") "une adresse entière")
+end
+
+test "le XML est échappé"
+  assert_eq(echapper("a & <b>") "a &amp; &lt;b&gt;")
+end

@@ -1,0 +1,34 @@
+# Un commentaire, du formulaire public à la modération dans le studio.
+
+fn preparer()
+  client.login("ada@example.com")
+  blog = client.post("/api/v1/blogs" {json: {name: "Journal" slug: "journal"}}).json
+  billet = client.post("/api/v1/blogs/{blog.id}/articles" {json: {title: "Premier"}}).json
+  assert_eq(client.post("/api/v1/articles/{billet.id}/publish").status 200)
+  {blog: blog billet: billet}
+end
+
+test "un visiteur sans compte est invité à se connecter"
+  preparer()
+  client.logout()
+  assert(client.get("/blog/journal/premier").body.contains("Connectez-vous pour commenter") "l'invitation")
+  assert_eq(client.post("/blog/journal/premier/comments" {form: {content: "Bonjour"}}).status 401)
+end
+
+test "un commentaire paraît après son approbation, HTML échappé"
+  cree = preparer()
+  client.login("bob@example.com")
+  envoye = client.post("/blog/journal/premier/comments" {form: {content: "Bravo <b>Ada</b>"}})
+  assert_eq(envoye.status 303)
+  assert(not client.get("/blog/journal/premier").body.contains("Bravo") "pas avant la modération")
+  file = "/studio/blogs/{cree.blog.id}/comments"
+  assert_eq(client.get(file).status 404)
+  client.login("ada@example.com")
+  assert(client.get(file).body.contains("Bravo") "il attend dans le studio")
+  numero = client.get("/api/v1/articles/{cree.billet.id}/comments").json.items[0].id
+  assert_eq(client.post("{file}/{numero}" {form: {status: "approved"}}).status 303)
+  client.logout()
+  vue = client.get("/blog/journal/premier").body
+  assert(vue.contains("Bravo &lt;b&gt;") "il est public, et reste du texte")
+  assert(not vue.contains("bob@example.com") "l'adresse de l'auteur n'est pas montrée")
+end

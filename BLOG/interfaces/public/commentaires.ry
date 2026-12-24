@@ -1,0 +1,47 @@
+# Les commentaires sous un article, lisibles et utilisables sans JavaScript.
+
+use "../../crates/blog-identifiers/src/lib.ry" as ids
+use "../../crates/blog-content/application/services/articles.ry" as contenu
+use "../../crates/blog-comments/application/services/commentaires.ry" as service
+
+fn nom_de(noms auteur) = match find(noms fn(paire) = paire[0] == auteur)
+  Some(paire) -> if trim("{paire[1]}") == "" then "Un lecteur" else "{paire[1]}"
+  None -> "Un lecteur"
+end
+
+fn un_avis(noms commentaire) = li([
+  p(strong(nom_de(noms commentaire.author_id)))
+  p(commentaire.content)
+])
+
+fn formulaire(adresse visiteur) = match visiteur
+  None -> p(a({href: "/login"} "Connectez-vous pour commenter"))
+  Some(_) -> form({method: "post" action: "{adresse}/comments"} [
+    label(["Votre commentaire" textarea({name: "content" rows: 5 required: true maxlength: 5000} "")])
+    p("Il paraîtra après sa validation.")
+    button("Envoyer")
+  ])
+end
+
+## Seuls les commentaires approuvés, quel que soit le visiteur.
+fn sous_article(depots carnet billet visiteur)
+  id = ids.article_id(billet.id)?
+  liste = service.parcourir(depots None id None 100 contenu.maintenant())?
+  noms = depots.commentaires.noms_des_auteurs(liste.items.map(fn(c) = c.author_id))
+  Ok(section({id: "commentaires"} [
+    h2("Commentaires")
+    if is_empty(liste.items) then p("Aucun commentaire.") else ol(liste.items.map(fn(c) = un_avis(noms c)))
+    formulaire("/blog/{carnet.slug}/{billet.slug}" visiteur)
+  ]))
+end
+
+fn publier(depots req)
+  compte = ok_or(req.user() {status: 401 error: "UNAUTHENTICATED"})?
+  carnet = ok_or(depots.blogs.blog_par_adresse(req.params.blog) :not_found)?
+  heure = contenu.maintenant()
+  billet = ok_or(depots.articles.article_public(carnet.id req.params.article heure) :not_found)?
+  id = ids.article_id(billet.id)?
+  texte = trim(unwrap_or(get(req.form() "content") ""))
+  service.commenter(depots compte.id id texte None heure)?
+  redirect("/blog/{carnet.slug}/{billet.slug}#commentaires")
+end

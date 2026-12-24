@@ -1,0 +1,129 @@
+#!/usr/bin/env bash
+# L'administration de BLOG en ligne de commande.
+set -euo pipefail
+umask 077
+
+ici="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+if [ -r /etc/blog.env ]; then
+  set -a
+  . /etc/blog.env
+  set +a
+fi
+racine="${BLOG_HOME:-$ici}"
+sauvegardes="${BLOG_BACKUPS:-$racine/backups}"
+precedente="${BLOG_PREVIOUS:-/var/lib/blog/version-precedente.tar.gz}"
+port="${PORT:-3000}"
+relancer=non
+temp=""
+
+dire() { echo "blog : $*" >&2; }
+echouer() { dire "$*"; exit 1; }
+
+terminer() {
+  code=$?
+  if [ -n "$temp" ]; then rm -rf "$temp"; fi
+  if [ "$relancer" = oui ]; then systemctl start blog || dire "le service n'a pas redémarré"; fi
+  exit "$code"
+}
+trap terminer EXIT
+
+repond() { curl -fs --max-time 5 "http://127.0.0.1:$port/health"; }
+
+attendre() {
+  for _ in $(seq 1 60); do
+    if repond > /dev/null; then return 0; fi
+    sleep 0.5
+  done
+  echouer "le serveur ne répond pas sur le port $port"
+}
+
+# Le dossier de NUAGE ne se copie que serveur arrêté.
+arreter() {
+  if systemctl is-active --quiet blog 2>/dev/null; then
+    systemctl stop blog
+    relancer=oui
+  elif repond > /dev/null; then
+    echouer "arrêtez d'abord le serveur qui répond sur le port $port"
+  fi
+}
+
+exiger_cle() {
+  [ -n "${BLOG_BACKUP_KEY:-}" ] || echouer "BLOG_BACKUP_KEY manque : elle chiffre les sauvegardes"
+  export BLOG_BACKUP_KEY
+}
+
+creer() {
+  exiger_cle
+  [ -d "$racine/data" ] || echouer "aucune donnée dans $racine/data"
+  mkdir -p "$sauvegardes" "$racine/media"
+  temp="$(mktemp -d)"
+  arreter
+  (cd "$racine" && find data media -type f -print0 | sort -z | xargs -0 -r sha256sum) > "$temp/MANIFEST"
+  nom="blog-$(date -u +%Y%m%dT%H%M%SZ).tar.gz.enc"
+  tar -czf - -C "$racine" data media -C "$temp" MANIFEST \
+    | openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -pass env:BLOG_BACKUP_KEY -out "$sauvegardes/$nom.partiel"
+  mv "$sauvegardes/$nom.partiel" "$sauvegardes/$nom"
+  (cd "$sauvegardes" && sha256sum "$nom" > "$nom.sha256")
+  # Les plus anciennes partent, au-delà du nombre gardé.
+  lister | head -n "-${BLOG_BACKUP_KEEP:-7}" | while read -r ancienne; do
+    rm -f "$sauvegardes/$ancienne" "$sauvegardes/$ancienne.sha256"
+  done
+  dire "sauvegarde créée : $nom"
+}
+
+lister() {
+  [ -d "$sauvegardes" ] || return 0
+  find "$sauvegardes" -maxdepth 1 -name 'blog-*.tar.gz.enc' -printf '%f\n' | sort
+}
+
+# Déchiffre une sauvegarde dans $temp et contrôle chacun de ses fichiers.
+ouvrir() {
+  exiger_cle
+  nom="$(basename "${1:?donnez le nom de la sauvegarde}")"
+  [ -f "$sauvegardes/$nom" ] || echouer "sauvegarde introuvable : $nom"
+  (cd "$sauvegardes" && sha256sum --quiet -c "$nom.sha256") || echouer "sauvegarde abîmée : $nom"
+  temp="$(mktemp -d "$racine/.restauration.XXXXXX")"
+  openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:BLOG_BACKUP_KEY -in "$sauvegardes/$nom" \
+    | tar -xzf - -C "$temp" || echouer "la clé ne convient pas, ou l'archive est abîmée"
+  if [ -s "$temp/MANIFEST" ]; then
+    (cd "$temp" && sha256sum --quiet -c MANIFEST) || echouer "le contenu ne correspond pas au manifeste"
+  fi
+}
+
+restaurer() {
+  ouvrir "$1"
+  arreter
+  # Les données remplacées restent à côté, jamais effacées.
+  ecart="$racine/avant-restauration-$(date -u +%Y%m%dT%H%M%SZ)"
+  mkdir "$ecart"
+  for dossier in data media; do
+    if [ -e "$racine/$dossier" ]; then mv "$racine/$dossier" "$ecart/"; fi
+    mv "$temp/$dossier" "$racine/$dossier"
+  done
+  if systemctl is-enabled --quiet blog 2>/dev/null; then relancer=oui; fi
+  dire "restauré ; les données remplacées sont dans $ecart"
+}
+
+retour() {
+  [ -f "$precedente" ] || echouer "aucune version précédente"
+  arreter
+  tar -xzf "$precedente" -C "$racine"
+  dire "version précédente rétablie ; les données n'ont pas changé"
+}
+
+case "${1:-} ${2:-}" in
+  "start "*|"stop "*|"restart "*) systemctl "$1" blog ;;
+  "status "*) attendre; repond; echo ;;
+  "logs "*) journalctl -u blog --no-pager -n 200 ;;
+  "version "*) cat "$racine/VERSION" ;;
+  "diagnostics "*) cat "$racine/VERSION"; facile version || true; df -h "$racine"; repond || echouer "le serveur ne répond pas" ;;
+  "backup create") creer ;;
+  "backup list") lister ;;
+  "backup verify") ouvrir "${3:-}"; dire "sauvegarde valide" ;;
+  "backup restore") restaurer "${3:-}" ;;
+  "rollback "*) retour ;;
+  *)
+    echo "usage : blog start | stop | restart | status | logs | version | diagnostics | rollback"
+    echo "        blog backup create | list | verify <nom> | restore <nom>"
+    exit 2 ;;
+esac

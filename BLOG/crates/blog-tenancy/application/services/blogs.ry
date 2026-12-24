@@ -23,6 +23,37 @@ fn membres(depot utilisateur_id blog_id)
   Ok(depot.membres_de(blog_id.valeur))
 end
 
+fn modifier(depot utilisateur_id blog_id champs)
+  exiger(depot utilisateur_id blog_id "blog.update")?
+  depot.ecrire_blog(blog_id.valeur champs)
+end
+
+## Seul le propriétaire supprime son blog, avec tout ce qu'il contient.
+fn supprimer(depot utilisateur_id blog_id)
+  role = exiger(depot utilisateur_id blog_id "blog.update")?
+  if role != "owner" then return Err({status: 403 error: "FORBIDDEN"})
+  if depot.effacer_blog(blog_id.valeur) == true then Ok(true) else Err({status: 409 error: "CONFLICT"})
+end
+
+## L'adhésion d'un membre, si l'utilisateur peut la changer. Celle du
+## propriétaire ne change pas.
+fn adhesion(depot utilisateur_id blog_id membre_id)
+  exiger(depot utilisateur_id blog_id "users.manage")?
+  trouvee = ok_or(depot.adhesion_de(blog_id.valeur membre_id) {status: 404 error: "USER_NOT_FOUND"})?
+  if trouvee.role_id == "owner" then Err({status: 403 error: "FORBIDDEN"}) else Ok(trouvee)
+end
+
+fn changer_role(depot utilisateur_id blog_id membre_id role)
+  trouvee = adhesion(depot utilisateur_id blog_id membre_id)?
+  if role == "owner" then return Err({status: 403 error: "FORBIDDEN"})
+  depot.ecrire_role(trouvee.id role)
+end
+
+fn retirer(depot utilisateur_id blog_id membre_id)
+  trouvee = adhesion(depot utilisateur_id blog_id membre_id)?
+  Ok(depot.effacer_adhesion(trouvee.id))
+end
+
 ## La propriété d'un blog ne se donne pas par une invitation.
 fn inviter(depot utilisateur_id blog_id courriel role)
   exiger(depot utilisateur_id blog_id "users.manage")?

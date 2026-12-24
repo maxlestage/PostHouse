@@ -1,0 +1,40 @@
+# Le plan du site et les flux : seuls les contenus publics y figurent.
+
+use "../../crates/blog-content/application/services/articles.ry" as contenu
+use "../../crates/blog-seo/domain/rules/seo.ry" as seo
+
+fn en_xml(corps sorte) = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n{corps}\n" |> with_header("content-type" sorte)
+
+## Un plan par blog, pour qu'aucun fichier ne grandisse sans limite.
+fn index(depots)
+  plans = depots.blogs.blogs_publics_tous().map(fn(b) = "<sitemap><loc>{seo.site}/sitemap/{b.slug}</loc></sitemap>")
+  corps = join(plans "\n")
+  en_xml("<sitemapindex xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n{corps}\n</sitemapindex>" "application/xml")
+end
+
+fn plan(depots req)
+  carnet = ok_or(depots.blogs.blog_par_adresse(req.params.blog) :not_found)?
+  racine = "/blog/{carnet.slug}"
+  billets = depots.articles.articles_publics_tous(carnet.id contenu.maintenant()).map(fn(b) = "{racine}/{b.slug}")
+  publiees = depots.pages.pages_du_blog(carnet.id).filter(fn(f) = f.status == "published")
+  feuilles = publiees.map(fn(f) = "{racine}/page/{f.slug}")
+  corps = join(([racine] + billets + feuilles).map(fn(c) = "<url><loc>{seo.site}{c}</loc></url>") "\n")
+  en_xml("<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n{corps}\n</urlset>" "application/xml")
+end
+
+fn entree(carnet billet)
+  adresse = "{seo.site}/blog/{carnet.slug}/{billet.slug}"
+  titre = seo.echapper(billet.title)
+  "<entry><title>{titre}</title><id>{adresse}</id><link href=\"{adresse}\"/><updated>{billet.publish_at}</updated></entry>"
+end
+
+fn flux(depots req)
+  carnet = ok_or(depots.blogs.blog_par_adresse(req.params.blog) :not_found)?
+  billets = depots.articles.articles_publics(carnet.id contenu.maintenant())
+  nom = seo.echapper(carnet.name)
+  adresse = "{seo.site}/feed/{carnet.slug}"
+  date = if is_empty(billets) then carnet.created_at else billets[0].publish_at
+  tete = "<title>{nom}</title><id>{adresse}</id><link rel=\"self\" href=\"{adresse}\"/><updated>{date}</updated><author><name>{nom}</name></author>"
+  corps = join(billets.map(fn(b) = entree(carnet b)) "\n")
+  en_xml("<feed xmlns=\"http://www.w3.org/2005/Atom\">\n{tete}\n{corps}\n</feed>" "application/atom+xml")
+end

@@ -1,0 +1,18 @@
+# Reconnaître une image à ses premiers octets. Le nom et le type que donne
+# le navigateur ne prouvent rien ; un SVG peut porter un script, il est refusé.
+
+fn sorte(octets)
+  if take(octets 8) == [137 80 78 71 13 10 26 10] then return Some({mime: "image/png" extension: "png"})
+  if take(octets 3) == [255 216 255] then return Some({mime: "image/jpeg" extension: "jpg"})
+  if take(octets 4) == [71 73 70 56] then return Some({mime: "image/gif" extension: "gif"})
+  if take(octets 4) == [82 73 70 70] and drop(take(octets 12) 8) == [87 69 66 80] then return Some({mime: "image/webp" extension: "webp"})
+  None
+end
+
+test "une image est reconnue à son contenu"
+  assert_eq(sorte([137 80 78 71 13 10 26 10 0]) Some({mime: "image/png" extension: "png"}))
+  assert_eq(sorte([82 73 70 70 0 0 0 0 87 69 66 80]) Some({mime: "image/webp" extension: "webp"}))
+  assert_eq(sorte([82 73 70 70 0 0 0 0 87 65 86 69]) None)
+  assert_eq(sorte(bytes("<svg></svg>")) None)
+  assert_eq(sorte([]) None)
+end

@@ -1,0 +1,40 @@
+# La recherche dans un blog : seuls ses articles publics et ses pages
+# publiées sont lus. Un brouillon ne peut donc pas être trouvé.
+
+use "../../domain/rules/moteur.ry" as moteur
+
+fn texte_de(document) = join(document.blocks.map(fn(b) = b.content) " ")
+
+## Le nom des catégories et des tags, avec les articles de chacun.
+fn rangements(rayon blog_id) = rayon.classes_du_blog(blog_id).map(fn(c) = {
+  nom: c.name
+  articles: rayon.articles_classes(c.id)
+})
+
+fn etiquettes_de(rangees article_id) = join(rangees.filter(fn(r) = contains(r.articles article_id)).map(fn(r) = r.nom) " ")
+
+fn fiches(depots carnet heure)
+  rangees = rangements(depots.categories carnet.id) + rangements(depots.tags carnet.id)
+  billets = depots.articles.articles_publics_complets(carnet.id heure).map(fn(b) = {
+    titre: b.title
+    texte: texte_de(b.document)
+    etiquettes: etiquettes_de(rangees b.id)
+    adresse: "/blog/{carnet.slug}/{b.slug}"
+    date: b.created_at
+  })
+  feuilles = depots.pages.pages_du_blog(carnet.id).filter(fn(f) = f.status == "published").map(fn(f) = {
+    titre: f.title
+    texte: texte_de(f.content)
+    etiquettes: ""
+    adresse: "/blog/{carnet.slug}/page/{f.slug}"
+    date: f.created_at
+  })
+  billets + feuilles
+end
+
+## `tri` : `"date"` pour les plus récents d'abord, sinon la pertinence.
+fn chercher(depots carnet question tri heure)
+  trouvees = moteur.classer(question fiches(depots carnet heure))
+  rangees = if tri == "date" then reverse(sort_by(trouvees fn(f) = f.date)) else trouvees
+  take(rangees 50)
+end

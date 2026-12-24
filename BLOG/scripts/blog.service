@@ -1,0 +1,22 @@
+[Unit]
+Description=BLOG
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=blog
+Group=blog
+WorkingDirectory=/opt/blog
+Environment=HOME=/var/lib/blog
+EnvironmentFile=/etc/blog.env
+ExecStart=/var/lib/blog/.local/bin/facile serve .
+Restart=always
+RestartSec=2
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/opt/blog/data /opt/blog/media /var/lib/blog
+
+[Install]
+WantedBy=multi-user.target

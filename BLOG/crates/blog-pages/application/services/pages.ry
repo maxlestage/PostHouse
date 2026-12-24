@@ -1,6 +1,7 @@
 # Les cas d'utilisation des pages. Seuls les rôles qui publient y touchent.
 
 use "../../../blog-permissions/domain/rules/roles.ry" as roles
+use "../../../blog-content/application/services/articles.ry" as articles
 use "../../../blog-content/domain/rules/document.ry" as documents
 use "../../../blog-content/domain/rules/slug.ry" as slugs
 
@@ -23,22 +24,28 @@ end
 fn creer(depots utilisateur_id blog_id donnees)
   exiger_role(depots utilisateur_id blog_id.valeur "BLOG_NOT_FOUND")?
   document = documents.valider(donnees.document)?
-  depots.pages.ajouter_page({
+  montres = articles.verifier_medias(depots blog_id.valeur document)?
+  feuille = depots.pages.ajouter_page({
     blog_id: blog_id.valeur
     title: donnees.title
     slug: slugs.depuis(donnees.slug)
     content: document
-  })
+  })?
+  depots.medias.noter_usages("page" feuille.id montres)?
+  Ok(feuille)
 end
 
 fn modifier(depots utilisateur_id page_id changements)
   feuille = consulter(depots utilisateur_id page_id)?
   document = documents.valider(unwrap_or(get(changements "document") feuille.content))?
-  depots.pages.ecrire_page(feuille.id {
+  montres = articles.verifier_medias(depots feuille.blog_id document)?
+  ecrite = depots.pages.ecrire_page(feuille.id {
     title: unwrap_or(get(changements "title") feuille.title)
     slug: slugs.depuis(unwrap_or(get(changements "slug") feuille.slug))
     content: document
-  })
+  })?
+  depots.medias.noter_usages("page" feuille.id montres)?
+  Ok(ecrite)
 end
 
 fn changer_statut(depots utilisateur_id page_id statut)
@@ -48,5 +55,6 @@ end
 
 fn supprimer(depots utilisateur_id page_id)
   feuille = consulter(depots utilisateur_id page_id)?
+  depots.medias.noter_usages("page" feuille.id [])?
   Ok(depots.pages.effacer_page(feuille.id))
 end

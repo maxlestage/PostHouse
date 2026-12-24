@@ -1,0 +1,43 @@
+# Export et import : aller-retour, isolation, refus sans reste.
+
+fn blog_rempli()
+  client.login("ada@example.com")
+  blog = client.post("/api/v1/blogs" {json: {name: "Journal" slug: "journal"}}).json
+  classe = client.post("/api/v1/blogs/{blog.id}/categories" {json: {name: "Voyage"}}).json
+  document = {schema_version: 1 type: "document" blocks: [{id: "a" type: "paragraph" content: "Au sommet"}]}
+  billet = client.post("/api/v1/blogs/{blog.id}/articles" {json: {title: "Randonnée" document: document}}).json
+  assert_eq(client.patch("/api/v1/articles/{billet.id}/categories" {json: {ids: [classe.id]}}).status 200)
+  assert_eq(client.post("/api/v1/articles/{billet.id}/publish").status 200)
+  assert_eq(client.post("/api/v1/blogs/{blog.id}/articles" {json: {title: "Secret"}}).status 201)
+  blog
+end
+
+test "un blog exporté se retrouve dans un nouveau blog"
+  blog = blog_rempli()
+  export = client.get("/api/v1/blogs/{blog.id}/export")
+  assert_eq(export.status 200)
+  assert_eq(len(export.json.articles) 2)
+  assert_eq(export.json.description "")
+  client.login("bob@example.com")
+  cree = client.post("/api/v1/blogs/import" {json: {slug: "copie" export: export.json}})
+  assert_eq(cree.status 201)
+  assert(client.get("/blog/copie/randonnee").body.contains("Au sommet") "l'article public et son texte")
+  assert(client.get("/blog/copie/category/voyage").body.contains("Randonnée") "sa catégorie")
+  assert_eq(client.get("/blog/copie/secret").status 404)
+  assert_eq(client.get("/api/v1/blogs/{blog.id}").status 404)
+end
+
+test "on n'exporte pas le blog d'un autre"
+  blog = blog_rempli()
+  client.login("mallory@example.com")
+  assert_eq(client.get("/api/v1/blogs/{blog.id}/export").status 404)
+end
+
+test "un import refusé ne laisse pas de blog"
+  blog = blog_rempli()
+  export = client.get("/api/v1/blogs/{blog.id}/export").json
+  abime = {..export articles: export.articles + [{title: "Sans document"}]}
+  assert_eq(client.post("/api/v1/blogs/import" {json: {slug: "copie" export: abime}}).status 422)
+  assert_eq(client.get("/blog/copie").status 404)
+  assert_eq(len(client.get("/api/v1/blogs").json.items) 1)
+end

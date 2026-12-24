@@ -1,0 +1,8 @@
+# Le stockage local des fichiers, sous `media/` dans le dossier de
+# l'application. Un autre stockage donne les mêmes trois fonctions.
+
+depot = {
+  ranger_fichier: fn(fichier cle) = fichier.save("media/{cle}")
+  servir_fichier: fn(cle) = send_file("media/{cle}")
+  jeter_fichier: fn(cle) = delete_file("media/{cle}")
+}

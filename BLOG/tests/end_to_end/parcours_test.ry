@@ -1,0 +1,56 @@
+# Le parcours de la section 20.4, du premier blog aux statistiques.
+# L'installation, la sauvegarde et la restauration sont jouées par la CI avec
+# scripts/install.sh et scripts/blog, sur une vraie machine.
+
+png = [137 80 78 71 13 10 26 10 0 0 0 0]
+
+test "du premier blog aux statistiques"
+  client.login("ada@example.com")
+
+  # Le premier blog et son thème.
+  cree = client.post("/studio/blogs" {form: {name: "Carnet"}})
+  assert_eq(cree.status 303)
+  studio = cree.headers.location
+  blog_id = replace(studio "/studio/blogs/" "")
+  assert_eq(client.post("{studio}/theme" {form: {theme: "magazine" color: "green"}}).status 303)
+
+  # Un article, son image, puis le brouillon enregistré.
+  ecran = client.post("{studio}/articles" {form: {title: "Bonjour"}})
+  assert_eq(ecran.status 303)
+  billet_id = replace(ecran.headers.location "/studio/articles/" "")
+  envoi = {multipart: {alt: "Un point" file: {filename: "point.png" content_type: "image/png" body: png}}}
+  image = client.post("/api/v1/blogs/{blog_id}/media" envoi)
+  assert_eq(image.status 201)
+  lu = client.get("/api/v1/articles/{billet_id}").json
+  document = {schema_version: 1 type: "document" blocks: [
+    {id: "a" type: "paragraph" content: "Mon premier texte."}
+    {id: "b" type: "image" media_id: image.json.id alt: "Un point" content: ""}
+  ]}
+  garde = client.patch("/api/v1/articles/{billet_id}" {json: {revision: lu.revision document: document}})
+  assert_eq(garde.status 200)
+
+  # Invisible avant la publication, public ensuite.
+  client.logout()
+  assert_eq(client.get("/blog/carnet/bonjour").status 404)
+  client.login("ada@example.com")
+  assert_eq(client.post("/api/v1/articles/{billet_id}/publish").status 200)
+  client.logout()
+  vue = client.get("/blog/carnet/bonjour")
+  assert_eq(vue.status 200)
+  assert(vue.body.contains("Mon premier texte.") "le texte")
+  assert(vue.body.contains("/themes/magazine/") "le thème")
+  assert_eq(client.get("/media/{image.json.id}").status 200)
+
+  # Un visiteur commente, le blog modère.
+  client.login("bob@example.com")
+  assert_eq(client.post("/blog/carnet/bonjour/comments" {form: {content: "Bravo"}}).status 303)
+  client.login("ada@example.com")
+  avis = client.get("/api/v1/articles/{billet_id}/comments").json.items[0]
+  assert_eq(client.post("{studio}/comments/{avis.id}" {form: {status: "approved"}}).status 303)
+  client.logout()
+  assert(client.get("/blog/carnet/bonjour").body.contains("Bravo") "le commentaire approuvé")
+
+  # Les deux lectures réussies de l'article sont comptées.
+  client.login("ada@example.com")
+  assert(client.get("{studio}/statistics").body.contains("Bonjour : 2") "les visites")
+end
