@@ -2,6 +2,7 @@
 # qu'une fois approuvé par un membre qui peut modérer.
 
 use "../../../blog-permissions/domain/rules/roles.ry" as roles
+use "../../../blog-webhooks/application/services/emission.ry" as emission
 
 fn article_introuvable() = {status: 404 error: "ARTICLE_NOT_FOUND"}
 
@@ -52,6 +53,7 @@ fn commenter(depots compte article_id texte parent_id heure)
     content: texte
     status: statut
   })?
+  emission.emettre(depots billet.blog_id "comment.created" {article_id: billet.id comment_id: cree.id status: statut})
   # On ne prévient pas quelqu'un de son propre commentaire.
   if billet.author_id != compte then depots.notifications.ajouter_notification(billet.author_id "comment.created" {article_id: billet.id comment_id: cree.id})
   Ok(cree)

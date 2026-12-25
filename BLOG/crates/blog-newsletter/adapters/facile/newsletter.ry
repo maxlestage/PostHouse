@@ -1,0 +1,78 @@
+# Les listes, abonnés, modèles et campagnes d'un blog.
+
+newsletter_lists = model("newsletter_lists" {
+  blog: belongs_to("blogs" {on_delete: :cascade})
+  name: field(:text {required: true max: 120})
+} {id: :uuid unique: [[:blog :name]]})
+
+newsletter_subscribers = model("newsletter_subscribers" {
+  list: belongs_to("newsletter_lists" {on_delete: :cascade})
+  email: field(:text {required: true email: true})
+  status: field(:text {one_of: ["pending" "active" "unsubscribed" "bounced"] default: "pending"})
+  segment: :text
+  token: field(:text {required: true unique: true})
+  consent_at: :datetime
+  consent_text: :text
+} {id: :uuid unique: [[:list :email]] index: [[:list :status]]})
+
+newsletter_templates = model("newsletter_templates" {
+  blog: belongs_to("blogs" {on_delete: :cascade})
+  name: field(:text {required: true max: 120})
+  subject: field(:text {required: true max: 200})
+  body: field(:text {required: true max: 100000})
+} {id: :uuid unique: [[:blog :name]]})
+
+newsletter_campaigns = model("newsletter_campaigns" {
+  list: belongs_to("newsletter_lists" {on_delete: :cascade})
+  subject: field(:text {required: true max: 200})
+  body: field(:text {required: true max: 100000})
+  segment: :text
+  status: field(:text {one_of: ["draft" "scheduled" "queued"] default: "draft"})
+  send_at: :datetime
+} {id: :uuid index: [[:status :send_at]]})
+
+fn actifs(liste segment)
+  tous = newsletter_subscribers |> where(:list_id liste) |> where(:status "active")
+  if type_of(segment) == "Text" then tous |> where(:segment segment) else tous
+end
+
+## Une campagne ne part qu'une fois : la deuxième demande ne change aucune ligne.
+fn prendre(id)
+  attente = newsletter_campaigns |> where(:id id) |> where(:status :in ["draft" "scheduled"])
+  db.update_where(attente {status: "queued"})
+end
+
+fn campagnes_du_blog(blog_id)
+  listes = (newsletter_lists |> where(:blog_id blog_id) |> db.all).map(fn(l) = l.id)
+  if is_empty(listes) then return []
+  newsletter_campaigns |> where(:list_id :in listes) |> order_by(:created_at :desc) |> limit(100) |> db.all
+end
+
+fn fermer_adresse(adresse)
+  siens = newsletter_subscribers |> where(:email adresse) |> where(:status :in ["pending" "active"])
+  db.update_where(siens {status: "bounced"})
+end
+
+depot = {
+  ajouter_liste: fn(blog_id nom) = db.insert(newsletter_lists {blog_id: blog_id name: nom})
+  listes_du_blog: fn(blog_id) = newsletter_lists |> where(:blog_id blog_id) |> order_by(:name) |> db.all
+  liste_par_id: fn(id) = db.find(newsletter_lists id)
+  abonne_de: fn(liste adresse) = newsletter_subscribers |> where(:list_id liste) |> where(:email adresse) |> db.first
+  abonne_par_jeton: fn(jeton) = newsletter_subscribers |> where(:token jeton) |> db.first
+  abonnes_de: fn(liste) = newsletter_subscribers |> where(:list_id liste) |> pick([:id :email :status :segment :consent_at]) |> order_by(:email) |> limit(500) |> db.all
+  ajouter_abonne: fn(abonne) = db.insert(newsletter_subscribers abonne)
+  ecrire_abonne: fn(id champs) = db.update(newsletter_subscribers id champs)
+  destinataires: fn(liste segment) = db.all(actifs(liste segment))
+  adresse_en_echec: fn(adresse) = fermer_adresse(adresse)
+  ajouter_modele: fn(modele) = db.insert(newsletter_templates modele)
+  modeles_du_blog: fn(blog_id) = newsletter_templates |> where(:blog_id blog_id) |> order_by(:name) |> db.all
+  ajouter_campagne: fn(campagne) = db.insert(newsletter_campaigns campagne)
+  campagne_par_id: fn(id) = db.find(newsletter_campaigns id)
+  campagnes_de: fn(blog_id) = campagnes_du_blog(blog_id)
+  programmer_campagne: fn(id date) = db.update(newsletter_campaigns id {status: "scheduled" send_at: date})
+  prendre_campagne: fn(id) = prendre(id)
+  campagnes_dues: fn(heure) = newsletter_campaigns |> where(:status "scheduled") |> where(:send_at "<=" heure) |> db.all
+  confirmation_recente: fn(id) = kv.exists("newsletter:confirm:{id}")
+  noter_confirmation: fn(id) = kv.set("newsletter:confirm:{id}" true {ttl: 3600})
+  ensemble: fn(action) = db.transaction(action)
+}

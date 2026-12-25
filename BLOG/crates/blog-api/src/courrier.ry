@@ -24,6 +24,7 @@ end
 ## Le message suivant, réservé dix minutes ; 204 quand la file est vide.
 fn suivant(depots req)
   newsletter.lancer_dues(depots)
+  depots.courriels.fermer_perimes(envoi.heure_dans(0))?
   reserve = depots.courriels.courriel_suivant(envoi.heure_dans(0) envoi.heure_dans(600))?
   match reserve
     Some(courriel) -> rendre(depots courriel)

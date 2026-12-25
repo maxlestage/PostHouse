@@ -7,7 +7,7 @@ use "../../crates/blog-identity/application/services/verification.ry" as verific
 use "../../crates/blog-mail/application/services/envoi.ry" as envoi
 use "../../crates/blog-newsletter/application/services/newsletter.ry" as service
 
-fn avertissement(depots) = if depots.courriels.envoi_actif then () else p({role: "status"} strong("L'envoi d'e-mails n'est pas configuré : aucun message ne part."))
+fn avertissement(depots) = if depots.courriels.envoi_actif then () else p({role: "status"} strong("L'envoi d'e-mails n'est pas configuré : les messages restent en attente."))
 
 fn compte_de(req) = ok_or(req.user() {status: 401 error: "UNAUTHENTICATED"})
 
@@ -21,7 +21,8 @@ fn bilan(depots compte)
       li("En attente : {chiffres.queued}")
       li("Transmis au serveur SMTP : {chiffres.sent}")
       li("En échec : {chiffres.failed}")
-      li("Non envoyés, faute de configuration : {chiffres.not_sent}")
+      li("Périmés avant l'envoi : {chiffres.expired}")
+      li("Non envoyés par une ancienne version : {chiffres.not_sent}")
     ])
     studio.liste_ou(derniers.map(fn(c) = li("{c.created_at} : {c.kind}, {c.recipient} ({c.status})")) "Aucun message.")
   ]
@@ -62,7 +63,7 @@ fn regler(depots req)
 end
 
 fn ligne_campagne(depots blog_id campagne)
-  possible = depots.courriels.envoi_actif and campagne.status != "queued"
+  possible = campagne.status != "queued"
   li([
     "{campagne.subject} ({campagne.status}) "
     if possible then form({method: "post" action: "/studio/blogs/{blog_id}/newsletter/campaigns/{campagne.id}/send"} button("Envoyer")) else ()

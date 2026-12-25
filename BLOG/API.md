@@ -133,9 +133,22 @@ Pour les administrateurs de l'installation seulement.
 | POST | `/newsletter/campaigns/{id}/schedule` | `send_at`, avec son fuseau |
 | GET | `/newsletter/campaigns/{id}/statistics` | en attente, transmis, en échec |
 
-Sans SMTP, l'envoi et la programmation répondent `409 MAIL_NOT_CONFIGURED` et la campagne reste un brouillon. Un modèle est un texte à recopier dans une campagne.
+Sans SMTP, les messages restent en attente dans la file. Une campagne sans abonné confirmé répond `422 NO_SUBSCRIBERS`. Un modèle est un texte à recopier dans une campagne.
 
 `/mail/next` et `/mail/{id}/result` sont réservées à `blog-worker`.
+
+## Webhooks
+
+**Pas encore utilisables** : aucun service ne transmet les envois. La création répond donc `409 WEBHOOKS_NOT_CONFIGURED`. Les routes sont réservées à qui peut modifier le blog.
+
+| Méthode | Route | Corps |
+|---|---|---|
+| GET | `/blogs/{id}/webhooks` | |
+| POST | `/blogs/{id}/webhooks` | `url` (en `https`), `events` ; la réponse donne `secret`, une seule fois |
+| DELETE | `/webhooks/{id}` | |
+| GET | `/webhooks/{id}/deliveries` | les 50 derniers envois |
+
+Événements prévus : `article.published`, `article.unpublished`, `article.scheduled`, `article.deleted`, `comment.created`.
 
 ## Notifications en direct
 

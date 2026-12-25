@@ -1,0 +1,55 @@
+# La file des e-mails. Le texte d'un message, qui peut contenir un lien
+# secret, est effacé dès qu'il est envoyé ou abandonné.
+
+outgoing_emails = model("outgoing_emails" {
+  recipient: field(:text {required: true})
+  kind: field(:text {required: true})
+  subject: field(:text {required: true})
+  body: :text
+  unsubscribe_url: :text
+  campaign_id: :text
+  status: field(:text {one_of: ["queued" "sending" "sent" "failed" "expired" "not_sent"] default: "queued"})
+  expires_at: :datetime
+  attempts: field(:int {default: 0})
+  next_at: :datetime
+} {id: :uuid index: [[:status :next_at]]})
+
+## Réserve le message suivant jusqu'à `bail`. Deux workers n'obtiennent pas
+## le même : la deuxième écriture ne trouve plus de ligne à changer.
+fn reserver(heure bail)
+  attente = outgoing_emails |> where(:status :in ["queued" "sending"]) |> where(:next_at "<=" heure)
+  premier = attente |> order_by(:next_at) |> db.first
+  if premier == None then return Ok(None)
+  courriel = unwrap(premier)
+  ligne = attente |> where(:id courriel.id)
+  pris = db.update_where(ligne {status: "sending" next_at: bail attempts: db.increment(1)})?
+  Ok(if pris == 1 then Some({..courriel attempts: courriel.attempts + 1}) else None)
+end
+
+## Un lien périmé ne part plus, et son texte est effacé. Un envoi en cours
+## garde sa réservation ; interrompu, il expire comme les autres.
+fn retirer_perimes(heure)
+  libres = outgoing_emails |> where(:status :in ["queued" "sending"]) |> where(:next_at "<=" heure)
+  perimes = libres |> where(:expires_at "<=" heure)
+  db.update_where(perimes {status: "expired" body: None next_at: None})
+end
+
+fn compte_de(statut) = db.count(outgoing_emails |> where(:status statut))
+
+fn compte_de_campagne(campagne statut)
+  siens = outgoing_emails |> where(:campaign_id campagne) |> where(:status statut)
+  db.count(siens)
+end
+
+depot = {
+  ajouter_courriel: fn(courriel) = db.insert(outgoing_emails courriel)
+  ajouter_courriels: fn(liste) = db.insert_all(outgoing_emails liste)
+  courriel_par_id: fn(id) = db.find(outgoing_emails id)
+  fermer_perimes: fn(heure) = retirer_perimes(heure)
+  courriel_suivant: fn(heure bail) = reserver(heure bail)
+  remettre_courriel: fn(id heure) = db.update(outgoing_emails id {status: "queued" next_at: heure})
+  clore_courriel: fn(id statut) = db.update(outgoing_emails id {status: statut body: None unsubscribe_url: None next_at: None})
+  derniers_courriels: fn() = outgoing_emails |> pick([:id :recipient :kind :status :attempts :created_at]) |> order_by(:created_at :desc) |> limit(50) |> db.all
+  nombre_de_courriels: fn(statut) = compte_de(statut)
+  nombre_de_campagne: fn(campagne statut) = compte_de_campagne(campagne statut)
+}

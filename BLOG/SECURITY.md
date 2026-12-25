@@ -17,7 +17,7 @@ Aucun audit de sécurité indépendant n'a été fait.
 | XSS | textes échappés au rendu, aucun HTML d'utilisateur accepté |
 | Fichiers | type lu dans les octets ; PNG, JPEG, GIF et WebP seulement, donc aucun SVG |
 | Images privées | servies seulement si un contenu public les montre |
-| Données au repos | dossier NUAGE chiffré avec `NUAGE_ENCRYPTION_KEY` |
+| Données au repos | fichier `data/blog.facile` chiffré avec `MEMORY_ENCRYPTION_KEY` |
 | Sauvegardes | chiffrées, avec un manifeste SHA-256 |
 | Journal d'audit | compte, méthode, chemin et statut ; jamais le contenu |
 | Journal de sécurité | les accès refusés (`401`, `403`), avec les mêmes champs |

@@ -10,16 +10,17 @@ fn lien_invalide() = Err({status: 404 error: "LINK_NOT_FOUND"})
 fn demander(depots compte)
   if depots.adresses.adresse_verifiee(compte.id compte.email) then return Ok(())
   jeton = jetons.nouveau()
-  # Sans SMTP, le lien ne partira pas : aucun n'est préparé.
-  if depots.courriels.envoi_actif then depots.adresses.ecrire_fiche(compte.id {
+  fin = envoi.heure_dans(86400)
+  depots.adresses.ecrire_fiche(compte.id {
     email: compte.email
     token_hash: sha256(jeton)
-    expires_at: envoi.heure_dans(86400)
+    expires_at: fin
     verified_at: None
   })?
   envoi.deposer(depots {
     recipient: compte.email
     kind: "email.verify"
+    expires_at: fin
     subject: "Vérifiez votre adresse e-mail"
     body: "Bonjour,\n\nPour confirmer cette adresse, ouvrez ce lien, valable un jour :\n{seo.site}/verify-email/{jeton}\n\nSi vous n'avez rien demandé, ignorez ce message."
   })

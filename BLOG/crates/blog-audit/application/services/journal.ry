@@ -25,7 +25,7 @@ fn chemin_public(chemin) = match find(["/verify-email/" "/newsletter/confirm/" "
 end
 
 ## Le service d'envoi interroge la file sans cesse : ce n'est pas une action.
-fn a_garder?(chemin) = not starts_with(chemin "/api/v1/mail/")
+fn a_garder?(chemin) = not (starts_with(chemin "/api/v1/mail/") or starts_with(chemin "/api/v1/hooks/"))
 
 fn noter(depots req next)
   reponse = next(req)

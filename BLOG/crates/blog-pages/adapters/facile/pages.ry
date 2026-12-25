@@ -1,0 +1,26 @@
+# Les pages personnalisées d'un blog.
+
+pages = model("pages" {
+  blog: belongs_to("blogs" {on_delete: :cascade})
+  title: field(:text {required: true min: 1 max: 200})
+  slug: field(:text {required: true min: 1 max: 80})
+  status: field(:text {one_of: ["draft" "published"] default: "draft"})
+  content: :json
+} {id: :uuid unique: [[:blog :slug]]})
+
+fn du_blog(blog_id) = pages |> where(:blog_id blog_id) |> order_by(:title) |> db.all
+
+fn publique(blog_id slug) = pages
+  |> where(:blog_id blog_id)
+  |> where(:slug slug)
+  |> where(:status "published")
+  |> db.first
+
+depot = {
+  pages_du_blog: du_blog
+  page_publique: publique
+  page_par_id: fn(id) = db.find(pages id)
+  ajouter_page: fn(donnees) = db.insert(pages donnees)
+  ecrire_page: fn(id champs) = db.update(pages id champs)
+  effacer_page: fn(id) = db.delete(pages id)
+}

@@ -2,7 +2,7 @@
 
 **Create. Publish. Own.**
 
-Ultimate Self-Hosted Blogging Platform, écrite en RYTHME avec FACILE et NUAGE.
+Ultimate Self-Hosted Blogging Platform, écrite en RYTHME avec FACILE.
 
 État : en construction. Voir l'[audit de l'écosystème](documentation/AUDIT.md) et le [plan d'implémentation](documentation/IMPLEMENTATION_PLAN.md).
 
@@ -15,4 +15,4 @@ Avec `rythme` et `facile` installés, dans ce dossier :
     facile dev
     facile test .
 
-Les données sont gardées par NUAGE dans `data/`. En production, donnez `APP_KEY` (32 octets ou plus) et `NUAGE_ENCRYPTION_KEY`.
+Les données sont gardées par FACILE dans `data/blog.facile`. En production, donnez `APP_KEY` (32 octets ou plus) et `MEMORY_ENCRYPTION_KEY`.

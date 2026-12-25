@@ -1,0 +1,47 @@
+# Les routes de gestion des webhooks d'un blog.
+
+use "routes.ry" as base
+use "../../blog-identifiers/src/lib.ry" as ids
+use "../../blog-webhooks/application/services/gestion.ry" as gestion
+
+fn numero(req)
+  id = lower(req.params.id)
+  if ids.uuid?(id) then Ok(id) else Err({status: 404 error: "WEBHOOK_NOT_FOUND"})
+end
+
+fn lister_crochets(depots req)
+  moi = base.utilisateur(req)?
+  id = ids.blog_id(req.params.id)?
+  liste = gestion.parcourir(depots moi id)?
+  json({items: liste})
+end
+
+fn creer_crochet(depots req)
+  moi = base.utilisateur(req)?
+  id = ids.blog_id(req.params.id)?
+  donnees = base.corps(req ["url" "events"])?
+  url = base.de_sorte(donnees "url" "Text")?
+  choisis = base.de_sorte(donnees "events" "List")?
+  cree = gestion.enregistrer(depots moi id url choisis)?
+  json(cree 201)
+end
+
+fn supprimer_crochet(depots req)
+  moi = base.utilisateur(req)?
+  id = numero(req)?
+  gestion.retirer_crochet(depots moi id)?
+  no_content()
+end
+
+fn lister_envois(depots req)
+  moi = base.utilisateur(req)?
+  id = numero(req)?
+  liste = gestion.envois(depots moi id)?
+  json({items: liste})
+end
+
+fn ajouter(application depots) = application
+  |> on_get("/blogs/:id/webhooks" fn(req) = lister_crochets(depots req))
+  |> on_post("/blogs/:id/webhooks" fn(req) = creer_crochet(depots req))
+  |> on_delete("/webhooks/:id" fn(req) = supprimer_crochet(depots req))
+  |> on_get("/webhooks/:id/deliveries" fn(req) = lister_envois(depots req))

@@ -29,13 +29,17 @@ jobs:
             echo "Un autre framework HTTP est cité dans le code de BLOG." >&2
             exit 1
           fi
+          if grep -rnE 'nuage\(|adapters/nuage|database-nuage|NUAGE_' app.ry crates client interfaces tests; then
+            echo "BLOG garde ses données avec FACILE, pas avec NUAGE." >&2
+            exit 1
+          fi
       - name: Analyse statique
         run: facile check .
       - name: Tests
         run: facile test .
-      - name: Le serveur démarre sur un dossier NUAGE chiffré
+      - name: Le serveur démarre et garde ses données dans un fichier chiffré
         run: |
-          export APP_KEY="$(openssl rand -hex 32)" NUAGE_ENCRYPTION_KEY="$(openssl rand -hex 32)"
+          export APP_KEY="$(openssl rand -hex 32)" MEMORY_ENCRYPTION_KEY="$(openssl rand -hex 32)"
           facile serve . --port 3100 --workers 2 &
           serveur=$!
           trap 'kill $serveur 2>/dev/null || true' EXIT
@@ -44,7 +48,8 @@ jobs:
             sleep 0.5
           done
           cat sante.json
-          grep -Eq '"kind": ?"nuage"' sante.json
+          grep -Eq '"kind": ?"memory"' sante.json
+          test -f data/blog.facile
           curl -fs http://127.0.0.1:3100/ | grep -q '<h1>BLOG</h1>'
       - name: E-mails transmis à un faux serveur SMTP
         run: python3 tests/end_to_end/courriels.py

@@ -1,0 +1,87 @@
+# La gestion des webhooks d'un blog, et le suivi de leurs envois.
+
+use "../../../blog-tenancy/application/services/blogs.ry" as blogs
+use "../../../blog-mail/src/jetons.ry" as jetons
+use "emission.ry" as emission
+
+essais_max = 5
+
+crochets_max = 10
+
+## `http` et les adresses internes ne servent qu'aux essais sur sa machine.
+locaux = env("WEBHOOK_ALLOW_LOCAL") == Some("1")
+
+## Une adresse simple, sans compte ni caractère d'en-tête. Le service d'envoi
+## vérifie ensuite où elle mène.
+fn adresse_valide?(url local)
+  suite = "[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/?&=%+-]*)?"
+  if len(url) > 500 then return false
+  matches(url "https://" + suite) or (local and matches(url "http://" + suite))
+end
+
+fn absent() = {status: 404 error: "WEBHOOK_NOT_FOUND"}
+
+## Le secret n'est montré qu'à la création.
+fn vue(crochet) = {
+  id: crochet.id
+  url: crochet.url
+  events: emission.evenements.filter(fn(nom) = crochet.events.contains(nom))
+  created_at: crochet.created_at
+}
+
+fn parcourir(depots compte blog_id)
+  blogs.exiger(depots.blogs compte blog_id "blog.update")?
+  Ok(depots.crochets.crochets_du_blog(blog_id.valeur).map(fn(c) = vue(c)))
+end
+
+fn enregistrer(depots compte blog_id url choisis)
+  blogs.exiger(depots.blogs compte blog_id "blog.update")?
+  if not emission.actifs then return Err({status: 409 error: "WEBHOOKS_NOT_CONFIGURED"})
+  connus = all(choisis fn(nom) = contains(emission.evenements nom))
+  if is_empty(choisis) or not connus or not adresse_valide?(url locaux) then return Err({status: 422 error: "INVALID_PARAMETER"})
+  if len(depots.crochets.crochets_du_blog(blog_id.valeur)) >= crochets_max then return Err({status: 409 error: "TOO_MANY_WEBHOOKS"})
+  cle = jetons.nouveau()
+  cree = depots.crochets.ajouter_crochet({blog_id: blog_id.valeur url: url events: join(choisis " ") secret: cle})?
+  Ok({..vue(cree) secret: cle})
+end
+
+## Le webhook d'un blog que ce compte ne gère pas n'existe pas.
+fn du_compte(depots compte id)
+  trouve = ok_or(depots.crochets.crochet_par_id(id) absent())?
+  map_err(blogs.exiger(depots.blogs compte {valeur: trouve.blog_id} "blog.update") fn(_) = absent())?
+  Ok(trouve)
+end
+
+fn retirer_crochet(depots compte id)
+  trouve = du_compte(depots compte id)?
+  Ok(depots.crochets.effacer_crochet(trouve.id))
+end
+
+fn envois(depots compte id)
+  trouve = du_compte(depots compte id)?
+  Ok(depots.crochets.livraisons_de(trouve.id))
+end
+
+## Ce que le service dit d'un envoi : `delivered`, `refused` (adresse
+## interdite) ou `retry`.
+fn conclure(depots id resultat)
+  envoi = ok_or(depots.crochets.livraison_par_id(id) {status: 404 error: "NOT_FOUND"})?
+  if envoi.status != "sending" then return Err({status: 409 error: "INVALID_STATE"})
+  match resultat
+    "delivered" -> depots.crochets.clore_livraison(id "delivered")
+    "refused" -> depots.crochets.clore_livraison(id "failed")
+    "retry" -> if envoi.attempts >= essais_max
+      then depots.crochets.clore_livraison(id "failed")
+      else depots.crochets.remettre_livraison(id emission.heure_dans(300 * envoi.attempts))
+    _ -> Err({status: 422 error: "INVALID_PARAMETER"})
+  end
+end
+
+test "une adresse de webhook est en https, sans rien de caché"
+  assert(adresse_valide?("https://example.com/hook?a=1" false) "https")
+  assert(not adresse_valide?("http://example.com/hook" false) "http")
+  assert(adresse_valide?("http://127.0.0.1:4000/hook" true) "http pour un essai local")
+  assert(not adresse_valide?("https://ada:secret@example.com/" false) "un compte dans l'adresse")
+  assert(not adresse_valide?("https://example.com/\nx-autre: 1" false) "un en-tête ajouté")
+  assert(not adresse_valide?("file:///etc/passwd" true) "un autre protocole")
+end

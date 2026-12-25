@@ -38,7 +38,7 @@ attendre() {
   echouer "le serveur ne répond pas sur le port $port"
 }
 
-# Le dossier de NUAGE ne se copie que serveur arrêté.
+# Le fichier de données ne se copie que serveur arrêté.
 arreter() {
   if systemctl is-active --quiet blog 2>/dev/null; then
     systemctl stop blog

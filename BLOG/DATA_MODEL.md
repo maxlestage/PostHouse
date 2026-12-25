@@ -1,6 +1,6 @@
 # Modèle de données
 
-Les tables sont déclarées dans les dossiers `adapters/nuage/` des modules et gardées par NUAGE. Chaque ligne a un `id` UUID et les dates `created_at` et `updated_at`. La table `users`, tenue par FACILE, a un `id` entier.
+Les tables sont déclarées dans les dossiers `adapters/facile/` des modules et gardées par la base intégrée à FACILE, dans le fichier chiffré `data/blog.facile`. Chaque ligne a un `id` UUID et les dates `created_at` et `updated_at`. La table `users`, tenue par FACILE, a un `id` entier.
 
 ```mermaid
 erDiagram
@@ -48,12 +48,14 @@ erDiagram
 | `bookmarks` | `user_id`, `article_id` | les deux |
 | `follows` | `follower_id`, `followed_id` | les deux |
 | `notifications` | `user_id`, `type`, `payload`, `read_at` | |
-| `outgoing_emails` | `recipient`, `kind`, `subject`, `body`, `unsubscribe_url`, `campaign_id`, `status`, `attempts`, `next_at` | |
+| `outgoing_emails` | `recipient`, `kind`, `subject`, `body`, `unsubscribe_url`, `campaign_id`, `status`, `expires_at`, `attempts`, `next_at` | |
 | `email_addresses` | `user_id`, `email`, `token_hash`, `expires_at`, `verified_at`, `muted` | |
 | `newsletter_lists` | `blog_id`, `name` | blog et nom |
 | `newsletter_subscribers` | `list_id`, `email`, `status`, `segment`, `token`, `consent_at`, `consent_text` | liste et adresse |
 | `newsletter_templates` | `blog_id`, `name`, `subject`, `body` | blog et nom |
 | `newsletter_campaigns` | `list_id`, `subject`, `body`, `segment`, `status`, `send_at` | |
+| `webhooks` | `blog_id`, `url`, `events`, `secret` | |
+| `webhook_deliveries` | `webhook_id`, `event`, `payload`, `status`, `attempts`, `next_at` | |
 | `redirects` | `blog_id`, `source`, `target`, `code` | blog et source |
 | `analytics_events` | `blog_id`, `article_id`, `event_type`, `occurred_at` | |
 | `audit_logs`, `security_logs` | `actor_id`, `method`, `path`, `status` | |
