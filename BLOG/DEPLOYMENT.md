@@ -60,6 +60,31 @@ Chaque arrêt du serveur ferme les sessions : après une sauvegarde, une mise à
 
 La restauration contrôle l'archive avant de toucher aux données. Celles qu'elle remplace restent dans `/opt/blog/avant-restauration-<date>`.
 
+## Publier sur GitHub Pages
+
+GitHub Pages ne sert que des fichiers. Le workflow `.github/workflows/pages.yml` y publie donc une copie statique des pages publiques, faite à partir des blogs du dossier `contenus/`.
+
+1. Une seule fois : dans le dépôt GitHub, **Settings → Pages → Source**, choisissez **GitHub Actions**.
+2. Écrivez vos blogs dans `contenus/`, un fichier JSON par blog, au format d'export de BLOG (`GET /api/v1/blogs/{id}/export`). `contenus/journal.json` sert d'exemple.
+3. Chaque mise à jour de la branche `master` publie le site à l'adresse `https://<compte>.github.io/<dépôt>/`. Le bouton **Run workflow** le publie aussi à la demande.
+
+**Un export contient aussi les brouillons.** Dans un dépôt public, tout le monde peut les lire : retirez-les du fichier avant de l'envoyer. Un test échoue s'il en reste, mais le fichier est alors déjà sur GitHub.
+
+Les images vont dans `contenus/images/` et se citent en Markdown : `![Description](/images/photo.jpg)`.
+
+Pour un domaine personnalisé, ou un dépôt nommé `<compte>.github.io`, donnez l'adresse du site dans la variable de dépôt `SITE_URL` (**Settings → Secrets and variables → Actions → Variables**).
+
+### Ce que la copie n'a pas
+
+- La recherche, les comptes, le studio, l'API, les notifications et l'inscription aux newsletters : ils demandent un serveur.
+- Les commentaires : ils portent les noms de vos lecteurs.
+- Les redirections des anciennes adresses et les statistiques de visites.
+- Un article programmé paraît à la publication qui suit son heure, pas à l'heure dite.
+
+### Copier un BLOG déjà installé
+
+`SOURCE=https://blog.example.com SITE=https://moi.github.io/depot SORTIE=dist rythme scripts/exporter.ry` visite ce BLOG comme un lecteur sans compte et écrit ses pages dans `dist/`. Le dossier ne doit pas exister : un article retiré depuis y resterait. Téléchargez ensuite les fichiers listés dans `dist/ressources.txt` (styles et images), comme le fait le workflow.
+
 ## Mettre à jour et revenir en arrière
 
 Lancez `scripts/install.sh` depuis les sources de la nouvelle version : les données, les clés et les réglages restent. Sauvegardez avant.

@@ -1,0 +1,96 @@
+name: GitHub Pages
+
+# Publie sur GitHub Pages les blogs du dossier BLOG/contenus/, en fichiers
+# statiques. Chaque envoi construit l'export et contrôle ses liens ; seule la
+# branche master le met en ligne. À activer une fois, dans Settings → Pages →
+# Source : « GitHub Actions ».
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+        working-directory: BLOG
+    steps:
+      - uses: actions/checkout@v4
+      - name: Installer Rythme et Facile
+        run: |
+          curl -fsSL https://pub-557c67d3ac8344c8a14acaf22f106562.r2.dev/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
+          rythme install facile
+          facile version
+      - name: Exporter les pages publiques
+        env:
+          # Facultatif : une autre adresse, pour un domaine personnalisé.
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: |
+          # Une base neuve, faite des seuls contenus du dépôt, et des clés jetables.
+          export APP_KEY="$(openssl rand -hex 32)" MEMORY_ENCRYPTION_KEY="$(openssl rand -hex 32)"
+          export APP_URL="${SITE_URL:-https://$GITHUB_REPOSITORY_OWNER.github.io/${GITHUB_REPOSITORY#*/}}"
+          # Sans barre finale : elle ferait commencer les liens par « // ».
+          export APP_URL="${APP_URL%/}"
+          facile db:seed .
+          facile serve . --port 3100 --workers 2 &
+          serveur=$!
+          trap 'kill $serveur 2>/dev/null || true' EXIT
+          for i in $(seq 1 60); do
+            curl -fs -o /dev/null http://127.0.0.1:3100/health && break
+            sleep 0.5
+          done
+          SOURCE=http://127.0.0.1:3100 SITE="$APP_URL" SORTIE=dist rythme scripts/exporter.ry
+          # Rythme ne télécharge que du texte : curl prend les styles et les images.
+          while read -r chemin; do
+            curl -fsS --create-dirs -o "dist$chemin" "http://127.0.0.1:3100$chemin"
+          done < dist/ressources.txt
+          rm dist/ressources.txt
+          find dist -type f | sort
+      - name: Contrôler les liens, au même chemin que sur Pages
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: |
+          # Le chemin du site : /<dépôt>, ou rien à la racine d'un domaine.
+          adresse="${SITE_URL:-https://$GITHUB_REPOSITORY_OWNER.github.io/${GITHUB_REPOSITORY#*/}}"
+          adresse="${adresse%/}"
+          hote="${adresse#*://}"
+          base="${hote#"${hote%%/*}"}"
+          mkdir -p "$RUNNER_TEMP/site$base"
+          cp -r dist/. "$RUNNER_TEMP/site$base/"
+          python3 -m http.server 3200 --bind 127.0.0.1 --directory "$RUNNER_TEMP/site" > /dev/null 2>&1 &
+          fichiers=$!
+          trap 'kill $fichiers 2>/dev/null || true' EXIT
+          curl -fs --retry 10 --retry-delay 1 --retry-connrefused -o /dev/null "http://127.0.0.1:3200$base/"
+          # wget suit chaque lien, chaque style et chaque image : une erreur 404 l'arrête.
+          wget -e robots=off --spider --recursive --level=inf --page-requisites --no-verbose \
+            "http://127.0.0.1:3200$base/" "http://127.0.0.1:3200$base/404.html"
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+        with:
+          path: BLOG/dist
+
+  deploy:
+    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+    needs: export
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

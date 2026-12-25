@@ -20,6 +20,8 @@ La CI fait en plus, sur une machine Linux :
 3. l'envoi des e-mails à un faux serveur SMTP local (`python3 tests/end_to_end/courriels.py`) : message mis en attente sans SMTP puis envoyé, vérification, mot de passe oublié, notification, newsletter, désinscription, adresse refusée ;
 4. une installation, une sauvegarde, une restauration après effacement des données, une mise à jour et un retour arrière.
 
+Le workflow `pages.yml` construit aussi le site statique à chaque envoi, puis suit tous ses liens, ses styles et ses images sous le chemin du dépôt.
+
 ## Ce qui n'est pas testé
 
 - L'envoi par un vrai service SMTP, avec chiffrement et mot de passe.

@@ -1,0 +1,26 @@
+# Les blogs gardés dans le dépôt, sous `contenus/`, au format d'export de
+# BLOG. `facile db:seed` les charge ; un blog déjà présent n'est pas touché.
+
+use "import.ry" as imports
+
+dossier = "contenus"
+
+fn charger(depots nom)
+  texte = read_file("{dossier}/{nom}")?
+  donnees = parse_json(texte)?
+  chemin = imports.champ(donnees "slug" "Text")?
+  if depots.blogs.blog_par_adresse(chemin) != None then return Ok(0)
+  auteur = depots.contenus.compte_des_contenus()?
+  resultat = imports.importer(depots auteur.id chemin donnees)
+  if is_err(resultat) then return Err("{dossier}/{nom} : contenu refusé, {resultat}")
+  Ok(1)
+end
+
+fn semer(depots)
+  noms = list_folder(dossier)?
+  ajoutes = 0
+  for nom in noms.filter(fn(n) = ends_with(n ".json")) do
+    ajoutes = ajoutes + charger(depots nom)?
+  end
+  Ok("{ajoutes} blog(s) ajouté(s) depuis {dossier}/")
+end

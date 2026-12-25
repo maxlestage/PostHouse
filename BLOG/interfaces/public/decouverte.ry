@@ -18,7 +18,7 @@ fn plan(depots req)
   billets = depots.articles.articles_publics_tous(carnet.id contenu.maintenant()).map(fn(b) = "{racine}/{b.slug}")
   publiees = depots.pages.pages_du_blog(carnet.id).filter(fn(f) = f.status == "published")
   feuilles = publiees.map(fn(f) = "{racine}/page/{f.slug}")
-  corps = join(([racine] + billets + feuilles).map(fn(c) = "<url><loc>{seo.site}{c}</loc></url>") "\n")
+  corps = join(([racine "/archives/{carnet.slug}"] + billets + feuilles).map(fn(c) = "<url><loc>{seo.site}{c}</loc></url>") "\n")
   en_xml("<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n{corps}\n</urlset>" "application/xml")
 end
 

@@ -1,0 +1,15 @@
+# Le compte à qui appartiennent les blogs du dossier `contenus/`. Son mot de
+# passe est tiré au hasard et n'est écrit nulle part.
+
+use "../../../blog-mail/src/jetons.ry" as jetons
+
+adresse = "contenus@blog.invalid"
+
+fn trouver_ou_creer() = match auth.users |> where(:email adresse) |> db.first
+  Some(compte) -> Ok(compte)
+  None -> auth.create_user({email: adresse name: "BLOG" password: jetons.nouveau()})
+end
+
+depot = {
+  compte_des_contenus: trouver_ou_creer
+}
