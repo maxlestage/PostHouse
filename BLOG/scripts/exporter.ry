@@ -1,0 +1,101 @@
+# Copie les pages publiques d'un BLOG en marche dans un dossier de fichiers,
+# pour GitHub Pages ou un simple serveur de fichiers.
+#
+#   SOURCE=http://127.0.0.1:3000 SITE=https://moi.github.io/depot SORTIE=dist rythme scripts/exporter.ry
+#
+# BLOG est visité comme par un lecteur sans compte : un brouillon n'est donc
+# jamais lu. Rythme ne télécharge que du texte : les styles et les images
+# sont listés dans `ressources.txt`, à télécharger ensuite.
+
+use "../crates/blog-export/domain/rules/statique.ry" as statique
+
+fn reglage(nom defaut) = remove_suffix(unwrap_or(env(nom) defaut) "/")
+
+source = reglage("SOURCE" "http://127.0.0.1:3000")
+site = reglage("SITE" "http://127.0.0.1:8000")
+sortie = reglage("SORTIE" "dist")
+
+fn lire(chemin) = match http_get("{source}{chemin}" {"x-blog-static": "1"})
+  Ok(texte) -> Ok(texte)
+  Err(message) -> Err("{chemin} : {take(message 300)}")
+end
+
+fn ecrire(chemin texte)
+  destination = "{sortie}{chemin}"
+  morceaux = split_path(destination)
+  profondeur = len(morceaux) - 1
+  create_folder(join_path(take(morceaux profondeur)))?
+  write_file(destination texte)
+end
+
+fn connue?(lien) = statique.est_page?(lien) or statique.est_flux?(lien) or statique.est_ressource?(lien)
+
+fn a_visiter(liens connues) = liens.filter(fn(l) = statique.est_page?(l) and not contains(connues l))
+
+fn sans_copie(chemin perdus)
+  liste = join(perdus ", ")
+  Err("{chemin} mène à une adresse qui demande un serveur : {liste}")
+end
+
+## Chaque page est écrite une fois ; ses liens donnent les suivantes.
+fn visiter(origine depart)
+  attente = depart
+  copiees = []
+  annexes = []
+  while not is_empty(attente) do
+    chemin = attente[0]
+    html = lire(chemin)?
+    ecrire(statique.fichier(chemin) statique.page_statique(html origine site))?
+    liens = unique(statique.adresses_de(html).map(statique.chemin_seul))
+    perdus = liens.filter(fn(l) = not connue?(l))
+    if not is_empty(perdus) then return sans_copie(chemin perdus)
+    copiees = copiees + [chemin]
+    connues = copiees + attente
+    annexes = unique(annexes + liens.filter(fn(l) = not statique.est_page?(l)))
+    attente = drop(attente 1) + a_visiter(liens connues)
+  end
+  Ok({copiees: copiees annexes: annexes})
+end
+
+fn copier_xml(origine chemin)
+  texte = lire(chemin)?
+  ecrire(statique.fichier(chemin) statique.xml_statique(texte origine site))
+end
+
+## L'adresse que BLOG se donne : robots.txt la porte toujours.
+fn origine_de(robots) = match captures(robots "Sitemap: (.*)/sitemap[.]xml")
+  Some(c) -> Ok(c[1])
+  None -> Err("{source} n'est pas un BLOG : son robots.txt ne nomme aucun plan du site")
+end
+
+fn exporter()
+  if file_exists(sortie) then return Err("{sortie} existe déjà, et un contenu retiré y resterait : supprimez ce dossier")
+  robots = lire("/robots.txt")?
+  origine = origine_de(robots)?
+  index = lire("/sitemap.xml")?
+  plans = statique.chemins_du_plan(index origine)
+  textes = all_ok(plans.map(lire))?
+  publiques = flatten(textes.map(fn(t) = statique.chemins_du_plan(t origine)))
+  visite = visiter(origine unique(["/"] + publiques))?
+  flux = visite.annexes.filter(fn(l) = statique.est_flux?(l))
+  for chemin in unique(["/sitemap.xml"] + plans + flux) do
+    copier_xml(origine chemin)?
+  end
+  perdue = lire("/404")?
+  ecrire("/404.html" statique.page_statique(perdue origine site))?
+  ecrire("/robots.txt" "User-agent: *\nAllow: /\nSitemap: {site}/sitemap.xml\n")?
+  ressources = visite.annexes.filter(fn(l) = statique.est_ressource?(l))
+  lignes = join(ressources "\n")
+  ecrire("/ressources.txt" "{lignes}\n")?
+  Ok("{len(visite.copiees)} page(s) dans {sortie}/ pour {site}, {len(ressources)} ressource(s) à télécharger")
+end
+
+fn echouer(message)
+  print_error("Export arrêté. {message}")
+  exit(1)
+end
+
+match exporter()
+  Ok(bilan) -> print(bilan)
+  Err(message) -> echouer(message)
+end

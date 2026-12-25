@@ -1,0 +1,50 @@
+{
+  "export_version": 1,
+  "name": "Le journal de BLOG",
+  "slug": "journal",
+  "description": "Les nouvelles de BLOG, la plateforme de blogs écrite en Rythme avec Facile.",
+  "categories": [
+    {"name": "Nouveautés", "slug": "nouveautes"}
+  ],
+  "tags": [
+    {"name": "GitHub Pages", "slug": "github-pages"}
+  ],
+  "pages": [
+    {
+      "title": "À propos",
+      "slug": "a-propos",
+      "status": "published",
+      "document": {
+        "schema_version": 1,
+        "type": "document",
+        "blocks": [
+          {"id": "h1", "type": "hero", "content": "Create. Publish. Own.", "text": "BLOG est une plateforme de blogs que chacun peut héberger sur son propre serveur."},
+          {"id": "p1", "type": "paragraph", "content": "BLOG est écrit en Rythme, avec son framework Facile. Il est encore en développement."},
+          {"id": "r1", "type": "recent_articles", "content": "Derniers articles"}
+        ]
+      }
+    }
+  ],
+  "articles": [
+    {
+      "title": "BLOG se publie sur GitHub Pages",
+      "slug": "blog-sur-github-pages",
+      "status": "published",
+      "publish_at": "2026-12-25T08:00:00Z",
+      "categories": ["nouveautes"],
+      "tags": ["github-pages"],
+      "document": {
+        "schema_version": 1,
+        "type": "document",
+        "blocks": [
+          {"id": "p1", "type": "paragraph", "content": "Ce site est une version statique de BLOG. Ses pages sont construites à partir du dépôt, puis servies par GitHub Pages, sans serveur à entretenir."},
+          {"id": "i1", "type": "markdown", "content": "![BLOG : Create. Publish. Own.](/images/blog.svg)"},
+          {"id": "t1", "type": "heading", "level": 2, "content": "Ce qui change"},
+          {"id": "m1", "type": "markdown", "content": "- Les articles, les pages, les catégories, les tags et le flux Atom sont là.\n- La recherche, les comptes et les commentaires demandent un serveur : ils n'existent que dans la version auto-hébergée."},
+          {"id": "t2", "type": "heading", "level": 2, "content": "Écrire un article"},
+          {"id": "m2", "type": "markdown", "content": "Les contenus sont dans le dossier `BLOG/contenus/` du dépôt. Chaque mise à jour de la branche `master` publie le site de nouveau.\n\nEn savoir plus : [À propos de BLOG](/blog/journal/page/a-propos)."}
+        ]
+      }
+    }
+  ]
+}

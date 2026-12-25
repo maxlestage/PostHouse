@@ -20,6 +20,33 @@ end
 
 fn liste_ou(elements vide) = if is_empty(elements) then p(vide) else ul(elements)
 
+## L'export statique s'annonce par cet en-tête : ce qui demande un serveur
+## n'est alors pas montré, et la visite n'est pas comptée.
+fn statique?(req) = req.header("x-blog-static") != None
+
+fn sommaire(carnet titre chemin entrees) = if is_empty(entrees) then () else nav({"aria-label": titre} [
+  h2(titre)
+  ul(entrees.map(fn(e) = li(a({href: "/blog/{carnet.slug}/{chemin}/{e.slug}"} e.nom))))
+])
+
+## Une catégorie ou un tag sans article public reste discret.
+fn visibles(depots carnet rayon)
+  heure = contenu.maintenant()
+  classes = rayon.classes_du_blog(carnet.id).filter(fn(c) = not is_empty(depots.articles.articles_publics_parmi(carnet.id rayon.articles_classes(c.id) heure)))
+  classes.map(fn(c) = {slug: c.slug nom: c.name})
+end
+
+## Les pages publiées, les catégories et les tags d'un blog.
+fn sommaires(depots carnet)
+  publiees = depots.pages.pages_du_blog(carnet.id).filter(fn(f) = f.status == "published")
+  feuilles = publiees.map(fn(f) = {slug: f.slug nom: f.title})
+  [
+    sommaire(carnet "Pages" "page" feuilles)
+    sommaire(carnet "Catégories" "category" visibles(depots carnet depots.categories))
+    sommaire(carnet "Tags" "tag" visibles(depots carnet depots.tags))
+  ]
+end
+
 fn accueil(depots req)
   liens = depots.blogs.blogs_publics().map(fn(b) = li(a({href: "/blog/{b.slug}"} b.name)))
   cadre({title: "BLOG" description: "Create. Publish. Own."} [
@@ -31,15 +58,18 @@ end
 
 fn blog(depots req)
   trouve = ok_or(depots.blogs.blog_par_adresse(req.params.blog) :not_found)?
-  depots.visites.ajouter_visite(trouve.id None contenu.maintenant())
+  fige = statique?(req)
+  if not fige then depots.visites.ajouter_visite(trouve.id None contenu.maintenant())
+  chercher = if fige then () else a({href: "/search/{trouve.slug}"} "Rechercher")
   billets = depots.articles.articles_publics(trouve.id contenu.maintenant())
   liens = billets.map(fn(b) = li(a({href: "/blog/{trouve.slug}/{b.slug}"} b.title)))
   cadre_blog(depots trouve {title: trouve.name description: trouve.description url: "/blog/{trouve.slug}"} [
     h1(trouve.name)
     p(trouve.description)
-    p([a({href: "/search/{trouve.slug}"} "Rechercher") " " a({href: "/feed/{trouve.slug}"} "Flux Atom")])
+    p([chercher " " a({href: "/archives/{trouve.slug}"} "Archives") " " a({href: "/feed/{trouve.slug}"} "Flux Atom")])
     liste_ou(liens "Aucun article publié.")
-    newsletters(depots trouve)
+    sommaires(depots trouve)
+    if fige then () else newsletters(depots trouve)
   ])
 end
 
@@ -58,7 +88,7 @@ end
 fn billet(depots req)
   trouve = ok_or(depots.blogs.blog_par_adresse(req.params.blog) :not_found)?
   match depots.articles.article_public(trouve.id req.params.article contenu.maintenant())
-    Some(publie) -> vue_billet(depots trouve publie req.user())
+    Some(publie) -> vue_billet(depots trouve publie req)
     None -> ailleurs(depots trouve req.params.article)
   end
 end
@@ -68,9 +98,15 @@ fn a_lire(carnet billets) = if is_empty(billets) then () else h("section" [
   ul(billets.map(fn(b) = li(a({href: "/blog/{carnet.slug}/{b.slug}"} b.title))))
 ])
 
-fn vue_billet(depots trouve publie visiteur)
-  avis = commentaires.sous_article(depots trouve publie visiteur)?
-  depots.visites.ajouter_visite(trouve.id Some(publie.id) contenu.maintenant())
+## Les commentaires portent des noms de lecteurs : une copie statique n'en
+## garde aucun.
+fn discussion(depots trouve publie req) = if statique?(req)
+  then Ok(())
+  else commentaires.sous_article(depots trouve publie req.user())
+
+fn vue_billet(depots trouve publie req)
+  avis = discussion(depots trouve publie req)?
+  if not statique?(req) then depots.visites.ajouter_visite(trouve.id Some(publie.id) contenu.maintenant())
   document = unwrap_or(depots.articles.contenu_de(publie.id) documents.vide())
   adresse = "/blog/{trouve.slug}/{publie.slug}"
   cadre_blog(depots trouve {
@@ -126,6 +162,33 @@ fn libre(depots req)
     p(a({href: "/blog/{trouve.slug}"} trouve.name))
   ])
 end
+
+fn annee_de(paru) = take("{paru.publish_at}" 4)
+
+fn une_annee(carnet annee billets) = h("section" [
+  h2(annee)
+  ul(billets.map(fn(b) = li(a({href: "/blog/{carnet.slug}/{b.slug}"} b.title))))
+])
+
+## Tous les articles publics d'un blog, année par année.
+fn archives(depots req)
+  trouve = ok_or(depots.blogs.blog_par_adresse(req.params.blog) :not_found)?
+  billets = depots.articles.articles_publics_tous(trouve.id contenu.maintenant())
+  annees = unique(billets.map(annee_de))
+  vide = if is_empty(billets) then p("Aucun article publié.") else ()
+  cadre_blog(depots trouve {title: "Archives - {trouve.name}" url: "/archives/{trouve.slug}"} [
+    h1("Archives")
+    vide
+    annees.map(fn(n) = une_annee(trouve n billets.filter(fn(b) = annee_de(b) == n)))
+    p(a({href: "/blog/{trouve.slug}"} trouve.name))
+  ])
+end
+
+## La page que GitHub Pages montre à la place d'une adresse inconnue.
+fn introuvable() = cadre({title: "Page introuvable" noindex: true} [
+  h1("Page introuvable")
+  p(a({href: "/"} "Retour à l'accueil"))
+])
 
 fn erreur(statut)
   titre = if statut == 404 then "Page introuvable" else "Une erreur est survenue"

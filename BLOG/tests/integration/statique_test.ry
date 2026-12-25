@@ -1,0 +1,97 @@
+# Le site tel que le copie l'export statique : tout se rejoint, rien ne
+# demande un serveur, et rien de privé n'y figure.
+
+use "../../crates/blog-export/domain/rules/statique.ry" as statique
+
+visite = {headers: {"x-blog-static": "1"}}
+
+fn connue?(lien) = statique.est_page?(lien) or statique.est_flux?(lien) or statique.est_ressource?(lien)
+
+fn a_visiter(liens connues) = liens.filter(fn(l) = statique.est_page?(l) and not contains(connues l))
+
+## Suit tous les liens depuis l'accueil, et vérifie chaque adresse citée.
+fn parcourir()
+  attente = ["/"]
+  vues = []
+  while not is_empty(attente) do
+    chemin = attente[0]
+    reponse = client.get(chemin visite)
+    assert_eq(reponse.status 200)
+    liens = unique(statique.adresses_de(reponse.body).map(statique.chemin_seul))
+    for lien in liens do
+      assert(connue?(lien) "{chemin} mène à {lien}")
+      assert_eq(client.get(lien visite).status 200)
+    end
+    vues = vues + [chemin]
+    connues = vues + attente
+    attente = drop(attente 1) + a_visiter(liens connues)
+  end
+  vues
+end
+
+fn article(blog titre) = client.post("/api/v1/blogs/{blog.id}/articles" {json: {title: titre}}).json
+
+fn categorie(blog billet nom)
+  classe = client.post("/api/v1/blogs/{blog.id}/categories" {json: {name: nom}}).json
+  assert_eq(client.patch("/api/v1/articles/{billet.id}/categories" {json: {ids: [classe.id]}}).status 200)
+end
+
+fn preparer()
+  client.login("ada@example.com")
+  blog = client.post("/api/v1/blogs" {json: {name: "Journal" slug: "journal"}}).json
+  public = article(blog "Public")
+  brouillon = article(blog "Secret")
+  categorie(blog public "Voyages")
+  categorie(blog brouillon "Projet")
+  feuille = client.post("/api/v1/blogs/{blog.id}/pages" {json: {title: "Qui suis-je"}}).json
+  assert_eq(client.post("/api/v1/pages/{feuille.id}/publish").status 200)
+  assert_eq(client.post("/api/v1/blogs/{blog.id}/pages" {json: {title: "Page secrète"}}).status 201)
+  assert_eq(client.post("/api/v1/articles/{public.id}/publish").status 200)
+  client.logout()
+end
+
+test "depuis l'accueil, un lecteur atteint tout ce qui est public, et rien d'autre"
+  preparer()
+  vues = parcourir()
+  for chemin in ["/blog/journal" "/archives/journal" "/blog/journal/public" "/blog/journal/page/qui-suis-je" "/blog/journal/category/voyages"] do
+    assert(contains(vues chemin) "{chemin} est atteint")
+  end
+  for chemin in ["/blog/journal/secret" "/blog/journal/page/page-secrete" "/blog/journal/category/projet"] do
+    assert(not contains(vues chemin) "{chemin} reste privé")
+  end
+end
+
+test "la copie statique ne montre rien qui demande un serveur"
+  preparer()
+  assert(client.get("/blog/journal").body.contains("/search/journal") "la recherche, sur un serveur")
+  assert(not client.get("/blog/journal" visite).body.contains("/search/") "pas dans la copie")
+  assert(client.get("/blog/journal/public").body.contains("/login") "la connexion, sur un serveur")
+  copie = client.get("/blog/journal/public" visite).body
+  assert(not copie.contains("/login") "pas dans la copie")
+  assert(not copie.contains("<form") "aucun formulaire")
+  assert(not copie.contains("Commentaires") "aucun commentaire")
+end
+
+test "la page d'une adresse inconnue existe pour GitHub Pages"
+  perdue = client.get("/404")
+  assert_eq(perdue.status 200)
+  assert(perdue.body.contains("Page introuvable") "elle le dit")
+  assert(perdue.body.contains("noindex") "les moteurs l'ignorent")
+end
+
+test "les blogs du dépôt sont publics, s'importent et se tiennent"
+  client.login("ada@example.com")
+  noms = unwrap(list_folder("contenus")).filter(fn(n) = ends_with(n ".json"))
+  assert(not is_empty(noms) "au moins un blog à publier")
+  for nom in noms do
+    texte = unwrap(read_file("contenus/{nom}"))
+    donnees = unwrap(parse_json(texte))
+    for ecrit in donnees.articles + donnees.pages do
+      assert_eq(ecrit.status "published")
+    end
+    recu = client.post("/api/v1/blogs/import" {json: {slug: donnees.slug export: donnees}})
+    assert_eq(recu.status 201)
+  end
+  client.logout()
+  assert(len(parcourir()) > len(noms) "chaque blog a ses pages")
+end

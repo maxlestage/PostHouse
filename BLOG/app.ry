@@ -24,6 +24,8 @@ use "crates/blog-api/src/medias.ry" as medias
 use "crates/blog-themes/adapters/facile/themes.ry" as themes_donnees
 use "crates/blog-api/src/themes.ry" as themes
 use "crates/blog-api/src/transferts.ry" as transferts
+use "crates/blog-import/adapters/facile/auteur.ry" as auteur_donnees
+use "crates/blog-import/application/services/semis.ry" as semis
 use "crates/blog-audit/adapters/facile/journal.ry" as journal_donnees
 use "crates/blog-audit/application/services/journal.ry" as journal
 use "crates/blog-api/src/administration.ry" as administration
@@ -57,6 +59,7 @@ depots = {
   adresses: adresses_donnees.depot
   newsletter: newsletter_donnees.depot
   crochets: crochets_donnees.depot
+  contenus: auteur_donnees.depot
   blogs: blogs_donnees.depot
   articles: articles_donnees.depot
   categories: categories_donnees.depot
@@ -159,6 +162,8 @@ app("BLOG")
   |> on_get("/sitemap.xml" fn(req) = decouverte.index(depots))
   |> on_get("/sitemap/:blog" fn(req) = decouverte.plan(depots req))
   |> on_get("/feed/:blog" fn(req) = decouverte.flux(depots req))
+  |> on_get("/archives/:blog" fn(req) = pages.archives(depots req))
+  |> on_get("/404" fn(req) = pages.introuvable())
   |> on_get("/search/:blog" fn(req) = page_recherche.resultats(depots req))
   |> on_get("/studio" fn(req) = studio.accueil(depots req) [auth.login_required])
   |> on_post("/studio/blogs" fn(req) = studio.creer_blog(depots req) [auth.login_required])
@@ -177,6 +182,8 @@ app("BLOG")
   |> on_post("/studio/blogs/:id/theme" fn(req) = studio.choisir_theme(depots req) [auth.login_required])
   |> assets("/static" "assets")
   |> assets("/themes" "themes")
+  |> assets("/images" "contenus/images")
+  |> seed(fn() = semis.semer(depots))
   |> health()
   |> api_docs("API de BLOG" {version: "1.0.0" path: "/api/openapi.json" docs: false})
   |> on_error(en_cas_d_erreur)

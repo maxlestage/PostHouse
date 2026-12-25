@@ -1,0 +1,146 @@
+# Le site statique : où va chaque adresse de BLOG, et comment ses liens
+# suivent. Rien ici ne lit ni n'écrit de fichier.
+
+## Le chemin du site sous son domaine : vide à la racine, sinon "/PostHouse".
+fn base_de(site)
+  hote = replace_first(replace_first(site "https://" "") "http://" "")
+  match split_once(hote "/")
+    Some(deux) -> "/{deux[1]}"
+    None -> ""
+  end
+end
+
+## Une adresse sans son ancre ni sa question.
+fn chemin_seul(ecrite)
+  sans_ancre = split(ecrite "#")
+  sans_question = split(sans_ancre[0] "?")
+  sans_question[0]
+end
+
+fn est_page?(chemin) = chemin == "/" or matches(chemin "/(blog|archives)(/[A-Za-z0-9_-]+)+")
+
+fn est_flux?(chemin) = matches(chemin "/(feed|sitemap)/[A-Za-z0-9_-]+")
+
+fn est_ressource?(chemin)
+  if chemin.contains("..") then return false
+  matches(chemin "/(_facile|themes|media|images)/[A-Za-z0-9_./-]+")
+end
+
+## Une page devient un dossier, que tout serveur de fichiers sait montrer.
+## Un flux prend l'extension qui donne son type.
+fn adresse(chemin)
+  if chemin == "/" then return "/"
+  if est_page?(chemin) then return "{chemin}/"
+  if est_flux?(chemin) then return "{chemin}.xml"
+  chemin
+end
+
+fn fichier(chemin)
+  finale = adresse(chemin)
+  if ends_with(finale "/") then "{finale}index.html" else finale
+end
+
+## Un lien garde son ancre.
+fn lien(ecrit)
+  chemin = chemin_seul(ecrit)
+  suite = remove_prefix(ecrit chemin)
+  finale = adresse(chemin)
+  "{finale}{suite}"
+end
+
+motif = "(href|src)=\"(/[^\"]*)\""
+
+fn balise_de(morceau) = match split_once(morceau ">")
+  Some(deux) -> deux[0]
+  None -> ""
+end
+
+fn adresse_captee(trouvee) = match trouvee
+  Some(c) -> c[2]
+  None -> ""
+end
+
+## Les adresses du site que citent les balises d'une page : liens, styles et
+## images. Un exemple de code est échappé : ce n'est pas une balise.
+fn adresses_de(html)
+  captees = split(html "<").map(fn(m) = adresse_captee(captures(balise_de(m) motif)))
+  unique(captees.filter(fn(a) = a != "" and not starts_with(a "//")))
+end
+
+fn morceau_statique(morceau base) = match captures(balise_de(morceau) motif)
+  Some(c) -> if starts_with(c[2] "//") then morceau else replace_first(morceau c[0] "{c[1]}=\"{base}{lien(c[2])}\"")
+  None -> morceau
+end
+
+fn raccorder(avant reste ferme suite)
+  finale = lien("/{reste}")
+  "{avant}{finale}{ferme}{suite}"
+end
+
+fn entiere(morceau avant ferme) = match split_once(morceau ferme)
+  Some(deux) -> raccorder(avant deux[0] ferme deux[1])
+  None -> "{avant}/{morceau}"
+end
+
+## Les adresses entières, de `origine` (le BLOG visité) vers `site` (sa copie),
+## entre les signes `ouvre` et `ferme`.
+fn entieres(texte origine site ouvre ferme)
+  morceaux = split(texte "{ouvre}{origine}/")
+  premier = morceaux[0]
+  tournes = drop(morceaux 1).map(fn(m) = entiere(m "{ouvre}{site}" ferme))
+  tous = [premier] + tournes
+  join(tous "")
+end
+
+fn page_statique(html origine site)
+  base = base_de(site)
+  morceaux = split(html "<").map(fn(m) = morceau_statique(m base))
+  entieres(join(morceaux "<") origine site "\"" "\"")
+end
+
+fn xml_statique(texte origine site)
+  attributs = entieres(texte origine site "\"" "\"")
+  entieres(attributs origine site ">" "<")
+end
+
+## Les chemins que cite un plan du site.
+fn chemins_du_plan(texte origine) = captures_all(texte "<loc>([^<]*)</loc>").map(fn(c) = remove_prefix(c[1] origine))
+
+test "le chemin du site vient de son adresse"
+  assert_eq(base_de("https://moi.github.io/PostHouse") "/PostHouse")
+  assert_eq(base_de("https://blog.example.com") "")
+end
+
+test "chaque sorte d'adresse a son fichier"
+  assert_eq(fichier("/") "/index.html")
+  assert_eq(fichier("/blog/journal/un") "/blog/journal/un/index.html")
+  assert_eq(fichier("/feed/journal") "/feed/journal.xml")
+  assert_eq(fichier("/themes/minimal/styles/theme.css") "/themes/minimal/styles/theme.css")
+end
+
+test "ce qui demande un serveur n'est pas une adresse connue"
+  for chemin in ["/login" "/studio" "/search/journal" "/api/v1/blogs" "/blog/../data" "/media/../data"] do
+    assert(not est_page?(chemin) "pas une page")
+    assert(not est_flux?(chemin) "pas un flux")
+    assert(not est_ressource?(chemin) "pas une ressource")
+  end
+end
+
+test "les liens suivent le sous-chemin, le code cité ne change pas"
+  html = "<a href=\"/blog/journal#fin\">Un</a><img src=\"/media/a\"><code>&lt;a href=\"/login\"&gt;</code><a href=\"//ailleurs.example\">Deux</a>"
+  rendu = "<a href=\"/b/blog/journal/#fin\">Un</a><img src=\"/b/media/a\"><code>&lt;a href=\"/login\"&gt;</code><a href=\"//ailleurs.example\">Deux</a>"
+  assert_eq(page_statique(html "https://blog.example" "https://moi.github.io/b") rendu)
+  assert_eq(adresses_de(html) ["/blog/journal#fin" "/media/a"])
+end
+
+test "à la racine d'un domaine, les liens n'ont pas de préfixe"
+  assert_eq(page_statique("<a href=\"/\">A</a>" "https://a.example" "https://b.example") "<a href=\"/\">A</a>")
+end
+
+test "les adresses entières mènent à la copie"
+  html = "<link rel=\"canonical\" href=\"https://blog.example/blog/journal\">"
+  assert_eq(page_statique(html "https://blog.example" "https://moi.github.io/b") "<link rel=\"canonical\" href=\"https://moi.github.io/b/blog/journal/\">")
+  plan = "<url><loc>https://blog.example/blog/journal/un</loc></url>"
+  assert_eq(xml_statique(plan "https://blog.example" "https://moi.github.io/b") "<url><loc>https://moi.github.io/b/blog/journal/un/</loc></url>")
+  assert_eq(chemins_du_plan(plan "https://blog.example") ["/blog/journal/un"])
+end

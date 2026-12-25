@@ -20,6 +20,8 @@ Développement en cours : aucune version n'a encore été publiée.
 - Comparaison de deux versions d'un article.
 - Les données sont gardées par la base intégrée à FACILE, dans un fichier chiffré, et non plus par NUAGE. L'installation refuse de remplacer un site dont les données sont encore dans NUAGE. Un redémarrage du serveur ferme désormais les sessions.
 - Inscription par l'API : `POST /api/v1/auth/register`.
+- Publication des pages publiques sur GitHub Pages, à partir des blogs du dossier `contenus/`.
+- Page Archives, et liens vers les pages, les catégories et les tags sur la page d'un blog.
 - Constructeur visuel de pages dans le studio, avec aperçu.
 - Sections de page : bannière, témoignage, articles récents.
 - Description OpenAPI de l'API et état du système pour les administrateurs.

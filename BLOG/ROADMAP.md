@@ -10,9 +10,9 @@ L'ordre est celui du cahier des charges. Le détail des tâches est dans le [pla
 | 3. CMS | blogs, articles, pages, catégories, tags, éditeur, versions et leur comparaison, programmation, relecture, conditions de publication | |
 | 4. Présentation | images, quatre thèmes, constructeur visuel avec trois sections | autres sections, variantes d'images, installation de thèmes, domaines |
 | 5. Communauté | commentaires, modération, signalements, réactions, favoris, abonnements, notifications internes et par e-mail | édition collaborative |
-| 6. Découverte | recherche, sitemap, flux, redirections, recommandations | traductions |
+| 6. Découverte | recherche, sitemap, flux, archives, redirections, recommandations | traductions |
 | 7. Professionnel | statistiques, export, import BLOG, Ghost et WordPress, newsletter | paiements, webhooks, extensions |
-| 8. Exploitation | installation, sauvegarde, restauration, mise à jour, retour arrière | tâches de fond, supervision, sauvegarde incrémentale, audits, charge |
+| 8. Exploitation | installation, sauvegarde, restauration, mise à jour, retour arrière, copie statique pour GitHub Pages | tâches de fond, supervision, sauvegarde incrémentale, audits, charge |
 | 9. Version 1.0 | | tous les critères de [SPECIFICATION.md](SPECIFICATION.md) |
 
 ## Ce qui demande une évolution de RYTHME ou de FACILE
